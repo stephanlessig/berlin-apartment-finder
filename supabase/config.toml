@@ -1,0 +1,7 @@
+project_id = "berlin-apartment-finder"
+
+[functions.check-flats]
+verify_jwt = false # checks its own secret, see functions/_shared/run.ts
+
+[functions.send-alerts]
+verify_jwt = false

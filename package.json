@@ -1,0 +1,1 @@
+{ "name": "berlin-apartment-finder", "private": true, "type": "module", "scripts": { "test": "node --test tests/*.test.mjs", "start": "npx http-server site -c-1 -p 8080" } }
