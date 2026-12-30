@@ -28,7 +28,7 @@ This repository is public. Passwords, service keys, email addresses of users and
 4. **Functions:** deploy `check-flats` (either the files, or one line that imports `check-flats/index.ts` from a fixed commit of this repository). When Brevo is ready, also deploy `send-alerts` and set the secrets `BREVO_API_KEY`, `MAIL_FROM` and `SITE_URL` (ending in `/`).
 5. **Schedule:** run `supabase/schedule.sql` with your own project address. It also makes the secret that protects the functions.
 6. **Website:** put the publishable key in `site/js/config.js`. In the repository settings under Pages, choose "GitHub Actions" as the source.
-7. **Google Maps:** restrict the key to the site's address and to the Maps JavaScript API. In the Google Cloud console, lower that API's daily quota to 320 map loads as a second safeguard.
+7. **Google Maps:** restrict the key to the site's address and to the Maps JavaScript API. In the Google Cloud console, lower that API's daily quota to 320 map loads as a second safeguard. Google did not allow changing this quota during the free trial (30 December 2026), so check it again before the trial ends.
 
 ### Map limit
 
