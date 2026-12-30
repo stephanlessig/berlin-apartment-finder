@@ -15,6 +15,7 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.p.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
+      - run: rm site/js/demo.js # sample flats are only for trying the site on your own computer
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }

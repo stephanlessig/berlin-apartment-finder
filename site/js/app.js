@@ -5,7 +5,6 @@ import { house, sky, ic, ico } from './draw.js';
 import { letter, TEMPLATE } from './letter.js';
 import { groups } from './maps-groups.js';
 import { showMap } from './maps.js';
-import { demoStore } from './demo.js';
 import { realStore } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -13,11 +12,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // ---------- state ----------
-const KEY = 'baf-1', demo = !config.supabaseKey || new URLSearchParams(location.search).has('demo');
+const KEY = 'baf-1', demo = ['localhost', '127.0.0.1'].includes(location.hostname) && (!config.supabaseKey || new URLSearchParams(location.search).has('demo')); // never on the public site
 const ui = { lang: 'en', view: 'flats', map: false, F: blankFilter() };
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(ui, o, { F: { ...blankFilter(), ...o.F } }); } catch { /* storage may be blocked */ }
 const remember = () => { try { localStorage.setItem(KEY, JSON.stringify(ui)); } catch { /* same */ } };
-const store = demo ? demoStore() : realStore(config, () => { screen = 'newpass'; draw(); });
+const store = demo ? (await import('./demo.js')).demoStore() : realStore(config, () => { screen = 'newpass'; draw(); });
 const D = store.data;
 let screen = 'load', openGroups = [0, 1], selected = null, fitNext = true, note = '';
 

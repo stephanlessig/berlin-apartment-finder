@@ -2,7 +2,7 @@
 
 A private site for a small group of friends to find rental flats in Berlin. English and German, for phone and laptop.
 
-Until `site/js/config.js` has a Supabase key, the site shows made-up sample flats. Add `?demo` to the address to see them later, too.
+Visitors see only the login page. Flats and personal data come from the database after a login, and only invited people have an account. Made-up sample flats for trying things out appear only on your own computer: serve `site/` and open `http://localhost:8000/?demo`.
 
 ## Parts
 
