@@ -11,7 +11,7 @@ begin if got is distinct from want then raise exception '%: got %, want %', what
 insert into invites values ('a@example.org', true), ('b@example.org', false);
 select pg_temp.denied($$insert into auth.users(email) values ('stranger@example.org')$$);
 insert into auth.users values (:'A', 'A@example.org'), (:'B', 'b@example.org');
-insert into flats (landlord_id, ext_id, url, cold, size) values ('degewo', '1', 'https://example.org/1', 400, 50);
+insert into flats (landlord_id, ext_id, url, cold, size) values ('gewobag', '1', 'https://example.org/1', 400, 50);
 
 set role anon;
 select pg_temp.denied('select * from flats');
@@ -29,7 +29,7 @@ insert into applications (flat_id) values (1);
 insert into marks (flat_id, kind) values (1, 'saved');
 insert into invites (email) values ('c@example.org');
 select pg_temp.denied($$insert into invites values ('d@example.org', true)$$);
-select pg_temp.denied('insert into flats (landlord_id, ext_id, url) values (''degewo'', ''2'', ''https://x'')');
+select pg_temp.denied('insert into flats (landlord_id, ext_id, url) values (''gewobag'', ''2'', ''https://x'')');
 
 select set_config('request.uid', :'B', false);
 select pg_temp.eq((select count(*) from alerts) + (select count(*) from applications) + (select count(*) from marks), 0, 'nothing of another person');

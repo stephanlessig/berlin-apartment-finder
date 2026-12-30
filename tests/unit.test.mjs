@@ -47,23 +47,25 @@ test('German numbers and localities', () => {
   assert.equal(districtOf('Marzahn Mitte'), 3); assert.equal(districtOf('Mitte'), 4); assert.equal(districtOf('Altglienicke'), 11); assert.equal(districtOf('Nirgendwo'), null);
   assert.equal(districtOf('Gropiusstadt'), 5); assert.equal(districtOf('Französisch Buchholz'), 6);
 });
-test('degewo list and detail page', () => {
-  const list = ADAPTERS.degewo.list(read('fixtures/degewo-list.html'), 'https://www.degewo.de/immosuche', '2027-01-05');
-  assert.equal(list.length, 2, 'the parking space is left out');
-  assert.deepEqual(list[0], { ext_id: 'muster-eins', url: 'https://www.degewo.de/immosuche/details/muster-eins', size: 40.82, rooms: 1, warm: 1080.48, free_from: '2027-01-05', wbs_needed: false, district: 3, features: ['lift', 'step', 'shower'] });
-  assert.equal(list[1].wbs_needed, true); assert.equal(list[1].free_from, '2027-05-01'); assert.equal(list[1].district, 11);
-  const pages = ADAPTERS.degewo.nextPages(read('fixtures/degewo-list.html'), 'https://www.degewo.de/immosuche');
-  assert.equal(pages.length, 1); assert.match(pages[0], /cHash=abc/);
-  assert.deepEqual(ADAPTERS.degewo.detail(read('fixtures/degewo-detail.html'), '2027-01-05'), { plz: '12524', cold: 413.63, service: 91.87, heating: 76.63, warm: 582.13, size: 43.54, floor: 2, floors: 3, year: 2027, free_from: '2027-01-01', wbs: ['180'], wbs_needed: true, features: ['balcony', 'shower'] });
-});
 test('Gewobag list and detail page', () => {
   const base = 'https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/?objekttyp%5B%5D=wohnung', G = ADAPTERS.gewobag, html = read('fixtures/gewobag-list.html');
   const list = G.list(html, base, '2027-01-05');
-  assert.equal(list.length, 2); assert.equal(G.total(html), 12);
-  assert.deepEqual(list[0], { ext_id: '1111-22222-0101-0001', url: 'https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/1111-22222-0101-0001/', plz: '13599', size: 59.65, rooms: 2, warm: 912.66, free_from: '2026-12-01', district: 8, wbs: ['220'], wbs_needed: true, features: ['balcony'] });
-  assert.deepEqual([list[1].plz, list[1].warm, list[1].district, list[1].free_from, list[1].wbs_needed, list[1].features], ['10825', 1250.04, 10, '2027-01-05', false, []]);
+  assert.equal(list.length, 3);
+  assert.deepEqual(list[0], { ext_id: '1111-22222-0101-0001', url: 'https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/1111-22222-0101-0001/', plz: '13599', size: 59.65, rooms: 2, warm: 912.66, free_from: '2026-12-01', district: 8, wbs: ['220'], wbs_needed: true, features: ['balcony', 'lift'] });
+  assert.deepEqual([list[1].plz, list[1].rooms, list[1].warm, list[1].district, list[1].free_from, list[1].wbs_needed, list[1].features], ['10825', 3, 1250.04, 10, '2027-01-05', false, ['bath']]);
+  assert.deepEqual([list[2].wbs, list[2].wbs_needed], [[], true]);
   assert.deepEqual(G.nextPages(html, base), ['https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/page/2/?objekttyp%5B0%5D=wohnung&sort-by=recent']);
-  assert.deepEqual(G.detail(read('fixtures/gewobag-detail.html'), '2027-01-05'), { plz: '10825', cold: 871.24, warm: 1250.04, service: 189.4, heating: 189.4, floor: 7, year: 2026, wbs: ['160', '180', '220'], wbs_needed: true, features: ['balcony', 'lift'] });
+  assert.deepEqual(G.detail(read('fixtures/gewobag-detail.html'), '2027-01-05'), { cold: 871.24, warm: 1250.04, service: 189.4, heating: 189.4, floor: 7, year: 2026, energy: 63.8, wbs: ['160', '180', '220'], wbs_needed: true, features: ['balcony', 'lift'] });
+});
+test('Grand City list and detail page', () => {
+  const G = ADAPTERS.grandcity, list = G.list(read('fixtures/grandcity-list.html'), 'https://www.grandcityproperty.de/mieten/wohnungssuche/wohnung-berlin');
+  assert.deepEqual(list, [{ ext_id: '1000_00001_001_0001', url: 'https://www.grandcityproperty.de/mieten/wohnungssuche/berlin/musterweg-1/1000_00001_001_0001', plz: '13507', cold: 951.15, size: 37, rooms: 2, features: ['lift'] }], 'only Berlin');
+  assert.deepEqual(G.detail(read('fixtures/grandcity-detail.html'), '2027-01-05'), { cold: 951.15, service: 115.63, heating: 58.93, warm: 1125.71, free_from: '2027-01-05', floor: 3, year: 2017, energy: 59.9, features: ['lift', 'kitchen', 'shower', 'cellar'] });
+});
+test('WBG Friedrichshain list and detail page', () => {
+  const W = ADAPTERS.wgf;
+  assert.deepEqual(W.list(read('fixtures/wgf-list.html'), 'https://wgf.berlin/services/wohnung-finden/'), [{ ext_id: 'muster-1', url: 'https://wgf.berlin/wohnungsinserat/muster-1/', plz: '10249', features: [], rooms: 1, size: 40, cold: 623, district: 1 }]);
+  assert.deepEqual(W.detail(read('fixtures/wgf-detail.html'), '2027-01-05'), { cold: 623, service: 98, heating: 67.89, warm: 788, shares: 930, free_from: '2027-02-01', floors: 7, floor: 4, year: 2023, features: ['lift', 'balcony', 'shower'] });
 });
 test('robots.txt', () => {
   const t = 'User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow: /typo3/\nDisallow: /*.json$\nAllow: /typo3/ok';

@@ -187,9 +187,8 @@ create policy "own marks" on public.marks for all to authenticated using (user_i
 grant all on all tables in schema public to service_role;
 grant usage on all sequences in schema public to service_role;
 
--- ---------- landlords, all switched off ----------
--- gewobag: approved by the owner, waits for a test on the real pages.
--- degewo: its terms ban automated queries, so it stays off without written permission.
+-- ---------- landlords, switched off until tested ----------
 insert into public.landlords (id, name, type, source_url, message_limit) values
   ('gewobag', 'Gewobag', 'state', 'https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/?objekttyp%5B%5D=wohnung&sort-by=recent', null),
-  ('degewo', 'degewo', 'state', 'https://www.degewo.de/immosuche', 255);
+  ('grandcity', 'Grand City Property', 'priv', 'https://www.grandcityproperty.de/mieten/wohnungssuche/wohnung-berlin', null),
+  ('wgf', 'WBG Friedrichshain', 'coop', 'https://wgf.berlin/services/wohnung-finden/', null);

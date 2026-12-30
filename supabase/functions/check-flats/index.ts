@@ -26,11 +26,11 @@ serve(async () => {
     if (robots.status >= 500 || robots.ok && !robotsAllow(await robots.text(), new URL(base).pathname)) throw new Error('robots.txt does not allow reading');
 
     const seen = new Map<string, any>(), done = new Set<string>(), queue = [base];
-    let total: number | null = null;
+    let hasList = false;
     while (queue.length && done.size < 30 && Date.now() - start < 70000) {
       const url = queue.shift()!; if (done.has(url)) continue; done.add(url);
       const html = await get(url);
-      total ??= A.total(html);
+      hasList ||= !!A.hasList?.(html);
       for (const f of A.list(html, base, today)) seen.set(f.ext_id, f);
       for (const n of A.nextPages(html, base)) if (!done.has(n) && !queue.includes(n)) queue.push(n);
       await wait(1000);
@@ -38,7 +38,8 @@ serve(async () => {
     const complete = queue.length === 0;
     log.found = seen.size;
     const known = await ok(d.from('flats').select('id, ext_id, plz').eq('landlord_id', due.id).is('gone_at', null)) as any[];
-    if (!seen.size && known.length) throw new Error('found no flats although some were listed before; the page may have changed');
+    // Small landlords may really have no flat. Then their page must still look as expected.
+    if (!seen.size && !hasList) throw new Error('found no flats; the page may have changed');
     const old = new Map(known.map(k => [k.ext_id, k]));
 
     // The detail page is read once for each new flat. What does not fit in this run waits for the next one.

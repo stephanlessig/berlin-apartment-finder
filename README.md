@@ -23,10 +23,10 @@ This repository is public. Passwords, service keys, email addresses of users and
 ## Setup
 
 1. **Database:** apply the files in `supabase/migrations/` in order.
-2. **Owner:** in the Supabase SQL editor, run `insert into public.invites values ('YOUR-EMAIL', true);` in lower case. Then create the account on the site. The owner invites others under Account.
+2. **Owner:** in the Supabase SQL editor, run `insert into public.invites values ('YOUR-EMAIL', true);` in lower case. Then create the account on the site, or under Authentication, Users, Add user while emails do not work yet. The owner invites others under Account.
 3. **Sign-in settings:** set the site address under Authentication, URL Configuration. Set the minimum password length to 10. Supabase's own email only reaches the project's team, so add Brevo as custom SMTP before inviting friends.
-4. **Functions:** deploy `check-flats` and `send-alerts`, and set the secrets `CRON_SECRET` (long and random), `BREVO_API_KEY`, `MAIL_FROM` and `SITE_URL` (ending in `/`). Without the Brevo key no emails are sent.
-5. **Schedule:** run `supabase/schedule.sql` with your own values.
+4. **Functions:** deploy `check-flats`. When Brevo is ready, also deploy `send-alerts` and set the secrets `BREVO_API_KEY`, `MAIL_FROM` and `SITE_URL` (ending in `/`).
+5. **Schedule:** run `supabase/schedule.sql` with your own project address. It also makes the secret that protects the functions.
 6. **Website:** put the publishable key in `site/js/config.js`. In the repository settings under Pages, choose "GitHub Actions" as the source.
 7. **Google Maps:** restrict the key to the site's address and to the Maps JavaScript API. In the Google Cloud console, lower that API's daily quota to 320 map loads as a second safeguard.
 
@@ -40,7 +40,7 @@ Every landlord is off by default (`landlords.enabled`). Before switching one on,
 
 | Landlord | State (30 December 2026) |
 | --- | --- |
-| Gewobag | Reader written from the text of the real pages. Off until compared with the live site |
+| Gewobag | Read since the first test on the real pages |
 | degewo | Off. [Its terms](https://www.degewo.de/rechtliche-hinweise) ban automated queries, so it needs written permission |
 | Howoge | No reader. The flat list loads from an address that [robots.txt](https://www.howoge.de/robots.txt) closes to automated readers |
-| Deutsche Wohnen | No reader yet. The [terms](https://www.deutsche-wohnen.com/nutzungsbedingungen) do not mention bots, but the source of the flat list still has to be found |
+| Deutsche Wohnen | No reader. The [terms](https://www.deutsche-wohnen.com/nutzungsbedingungen) do not mention bots, but the flat list answers "Unauthorized" to anything but the site's own search page |
