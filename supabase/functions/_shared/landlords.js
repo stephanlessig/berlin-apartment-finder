@@ -23,6 +23,8 @@ export function districtOf(name) {
   return best;
 }
 
+// NOT to be switched on without degewo's written permission: https://www.degewo.de/rechtliche-hinweise
+// bans automated queries and building other databases from its content (read 2026-12-30).
 export const degewo = {
   listUrl: (base, page) => page === 1 ? base : null,
   /** Links to the other result pages, taken from the pager because they carry a checksum. */
@@ -67,7 +69,49 @@ export const degewo = {
     return f;
   },
 };
-export const ADAPTERS = { degewo };
+const GEWOBAG_FLAT = /href="([^"]*\/mietangebote\/(\d{4}-\d{5}-\d{4}-\d{4})\/?[^"]*)"/g;
+const wbsOf = t => [...new Set([...t.matchAll(/(?:WBS|Wohnberechtigungsschein)\D{0,12}((?:1[046]0|180|220)(?:(?:\s*(?:,|\/|und|oder|bis)\s*)(?:1[046]0|180|220))*)/gi)].flatMap(m => m[1].match(/\d{3}/g)))];
+/** Written from the text of the real pages, not yet run on their HTML. */
+export const gewobag = {
+  nextPages(html, base) {
+    return [...new Set([...html.matchAll(/href="([^"]*\/mietangebote\/page\/\d+\/[^"]*)"/g)].map(m => new URL(m[1].replace(/&(?:amp|#0?38);/g, '&'), base).href))]
+      .filter(u => u.startsWith(new URL(base).origin));
+  },
+  total: html => { const m = text(html).match(/(\d+)\s+Suchergebnis/); return m ? +m[1] : null; },
+  list(html, base, today) {
+    const out = [], hits = [...html.matchAll(GEWOBAG_FLAT)], ids = [...new Set(hits.map(h => h[2]))];
+    // The link is at the end of a card, so a card runs from the last link of the flat before to its own last link.
+    let from = 0;
+    for (const id of ids) {
+      const mine = hits.filter(h => h[2] === id), end = mine.at(-1).index, all = text(html.slice(from, end) + '>');
+      from = end + mine.at(-1)[0].length;
+      const at = [...all.matchAll(/(1[0-4]\d{3})\s+Berlin(?:\s*\/\s*([A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?))?/g)].at(-1);
+      if (!at) continue;
+      const t = all.slice(at.index), f = { ext_id: id, url: new URL(mine[0][1], base).href.split(/[?#]/)[0], plz: at[1] };
+      f.size = de(t.match(new RegExp(N + '\\s*m²'))?.[1]);
+      f.rooms = de(t.match(new RegExp(N + '\\s*Zimmer(?!-)'))?.[1]);
+      f.warm = de(t.match(new RegExp(N + '\\s*(?:€|Euro)'))?.[1]);
+      f.free_from = isoDate(t, '(?:frei )?ab', today);
+      f.district = at[2] ? districtOf(at[2]) : null;
+      f.wbs = wbsOf(t); f.wbs_needed = f.wbs.length > 0 || /WBS (?:erforderlich|nötig|notwendig)|mit WBS/i.test(t);
+      f.features = Object.keys(FEAT).filter(k => FEAT[k].test(t) && !(k === 'balcony' && /ohne Balkon/i.test(t)));
+      if (f.size && f.rooms) out.push(f);
+    }
+    return out;
+  },
+  detail(html, today) {
+    const t = text(html), f = {}, put = (k, v) => { if (v != null) f[k] = v; };
+    put('plz', t.match(/Anschrift.{0,80}?\b(1[0-4]\d{3})\s+Berlin/)?.[1]);
+    put('cold', after(t, 'Grundmiete')); put('warm', after(t, 'Gesamtmiete'));
+    put('service', after(t, 'Betriebskosten kalt')); put('heating', after(t, 'Betriebskosten warm'));
+    const fl = t.match(/Etage\s*:?\s*(EG|Erdgeschoss|\d+)/i); if (fl) f.floor = /\d/.test(fl[1]) ? +fl[1] : 0;
+    put('year', +(t.match(/Baujahr\s*:?\s*(1[89]\d\d|20\d\d)/)?.[1]) || null);
+    const w = wbsOf(t); if (w.length) { f.wbs = w; f.wbs_needed = true; }
+    f.features = Object.keys(FEAT).filter(k => FEAT[k].test(t.match(/Ausstattung([\s\S]{0,1200})/)?.[1] ?? ''));
+    return f;
+  },
+};
+export const ADAPTERS = { degewo, gewobag };
 
 /** True when robots.txt lets a general visitor read this path. The longest matching rule wins. */
 export function robotsAllow(txt, path) {

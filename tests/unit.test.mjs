@@ -56,6 +56,15 @@ test('degewo list and detail page', () => {
   assert.equal(pages.length, 1); assert.match(pages[0], /cHash=abc/);
   assert.deepEqual(ADAPTERS.degewo.detail(read('fixtures/degewo-detail.html'), '2027-01-05'), { plz: '12524', cold: 413.63, service: 91.87, heating: 76.63, warm: 582.13, size: 43.54, floor: 2, floors: 3, year: 2027, free_from: '2027-01-01', wbs: ['180'], wbs_needed: true, features: ['balcony', 'shower'] });
 });
+test('Gewobag list and detail page', () => {
+  const base = 'https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/?objekttyp%5B%5D=wohnung', G = ADAPTERS.gewobag, html = read('fixtures/gewobag-list.html');
+  const list = G.list(html, base, '2027-01-05');
+  assert.equal(list.length, 2); assert.equal(G.total(html), 12);
+  assert.deepEqual(list[0], { ext_id: '1111-22222-0101-0001', url: 'https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/1111-22222-0101-0001/', plz: '13599', size: 59.65, rooms: 2, warm: 912.66, free_from: '2026-12-01', district: 8, wbs: ['220'], wbs_needed: true, features: ['balcony'] });
+  assert.deepEqual([list[1].plz, list[1].warm, list[1].district, list[1].free_from, list[1].wbs_needed, list[1].features], ['10825', 1250.04, 10, '2027-01-05', false, []]);
+  assert.deepEqual(G.nextPages(html, base), ['https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/page/2/?objekttyp%5B0%5D=wohnung&sort-by=recent']);
+  assert.deepEqual(G.detail(read('fixtures/gewobag-detail.html'), '2027-01-05'), { plz: '10825', cold: 871.24, warm: 1250.04, service: 189.4, heating: 189.4, floor: 7, year: 2026, wbs: ['160', '180', '220'], wbs_needed: true, features: ['balcony', 'lift'] });
+});
 test('robots.txt', () => {
   const t = 'User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow: /typo3/\nDisallow: /*.json$\nAllow: /typo3/ok';
   assert.ok(robotsAllow(t, '/immosuche')); assert.ok(!robotsAllow(t, '/typo3/x')); assert.ok(robotsAllow(t, '/typo3/ok')); assert.ok(!robotsAllow(t, '/a/list.json')); assert.ok(robotsAllow('', '/'));

@@ -37,3 +37,10 @@ The database allows 300 Google map loads a day and 9,300 a month, counted in Goo
 ## Adding a landlord
 
 Every landlord is off by default (`landlords.enabled`). Before switching one on, check its terms and `robots.txt`, write a reader in `_shared/landlords.js`, and compare the results with the real page. Only basic facts and the link are stored: no photos and no descriptions.
+
+| Landlord | State (30 December 2026) |
+| --- | --- |
+| Gewobag | Reader written from the text of the real pages. Off until compared with the live site |
+| degewo | Off. [Its terms](https://www.degewo.de/rechtliche-hinweise) ban automated queries, so it needs written permission |
+| Howoge | No reader. The flat list loads from an address that [robots.txt](https://www.howoge.de/robots.txt) closes to automated readers |
+| Deutsche Wohnen | No reader yet. The [terms](https://www.deutsche-wohnen.com/nutzungsbedingungen) do not mention bots, but the source of the flat list still has to be found |
