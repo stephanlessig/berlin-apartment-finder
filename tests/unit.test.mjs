@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { matches, sorted, toFlat, wbsFits, locate, km, blankFilter } from '../site/js/match.js';
+import { SOURCES, GROUPS, overview } from '../site/js/sources.js';
 import { letter, schufaFresh } from '../site/js/letter.js';
 import { clusters, groups } from '../site/js/maps-groups.js';
 import { ADAPTERS, robotsAllow, stillNone, de, districtOf } from '../supabase/functions/_shared/landlords.js';
@@ -147,4 +148,20 @@ test('letter fits the landlord form', () => {
   const long = letter({ ...flat(), limit: null, type: 'coop' }, me, false);
   assert.match(long, /Mitglied Ihrer Genossenschaft werden/); assert.doesNotMatch(long, /[{}]/);
   assert.doesNotMatch(letter({ ...flat(), limit: null }, { name: '', phone: '', people: null, income: null, wbs: '', message: '' }, false), /null|undefined|[{}]/);
+});
+
+test('the landlord overview is complete: a reason for everyone, proof for every ban, in both languages', () => {
+  assert.equal(new Set(SOURCES.map(s => s.n)).size, SOURCES.length);
+  for (const s of SOURCES) {
+    assert.ok(GROUPS[s.g] && s.w.length === 2 && s.w.every(Boolean), s.n);
+    if (s.g === 'rules') assert.ok(s.r, s.n + ' needs a link to the rule');
+    if (s.g === 'read') assert.match(s.e, /^[yrn]{4}$/); else assert.ok(!s.e);
+    if (['mail', 'feed', 'match'].includes(s.a[0])) assert.ok(s.a[1], s.n + ' needs an alert link');
+    for (const u of [s.u, s.r?.[0], s.a[1]]) if (u) assert.equal(new URL(u).protocol, 'https:');
+  }
+  assert.equal(SOURCES.filter(s => s.t === 'coop').length, 70);
+  // The pages the overview calls watched are exactly the watched pages in the database
+  const sql = read('../supabase/migrations/20261231000002_photos_map_schufa.sql'), db = [...sql.matchAll(/'(https:[^']+)', 120, '/g)].map(m => m[1]).sort();
+  assert.deepEqual(SOURCES.filter(s => s.g === 'watch').map(s => s.u).sort(), db);
+  for (const L of [(e, d) => e, (e, d) => d]) assert.doesNotMatch(overview(L), /undefined|null|NaN/);
 });

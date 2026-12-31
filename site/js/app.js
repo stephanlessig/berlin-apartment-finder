@@ -232,7 +232,7 @@ function hero() {
 const badge = () => { const n = document.querySelector('nav [data-v=apps]'); n?.querySelector('.n')?.remove(); if (n && D.apps.length) n.insertAdjacentHTML('beforeend', `<span class="n">${D.apps.length}</span>`); };
 function draw() {
   document.documentElement.lang = ui.lang; remember();
-  if (page()) { $('app').innerHTML = `<header id="top"><div><a id="logo" href="#">${LOGO}<span>Berlin Apartment Finder</span></a>${langs()}</div></header><main class="doc"><p><a href="#">${L('Back', 'Zurück')}</a></p><h1>${P(PAGES[page()])}</h1>${legal(page(), L)}</main>${foot()}`; return; }
+  if (page()) { $('app').innerHTML = `<header id="top"><div><a id="logo" href="#">${LOGO}<span>Berlin Apartment Finder</span></a>${langs()}</div></header><main class="doc ${page()}"><p><a href="#">${L('Back', 'Zurück')}</a></p><h1>${P(PAGES[page()])}</h1>${legal(page(), L)}</main>${foot()}`; return; }
   if (screen === 'load') { $('app').innerHTML = `<p class="busy" role="status">${L('Loading flats', 'Wohnungen werden geladen')}</p>`; return; }
   if (screen !== 'in') { $('app').innerHTML = login(); return; }
   if (!V[ui.view]) ui.view = 'flats';
@@ -262,6 +262,7 @@ async function enter() {
 }
 
 const A = {
+  group: ({ v }) => { const d = $('g-' + v); d.open = true; d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); d.querySelector('summary').focus({ preventScroll: true }); },
   go(d) { closeFilters(); ui.view = d.v; fitNext = true; draw(); scrollTo(0, 0); },
   async lang(d) { ui.lang = d.v; if (screen === 'in') { D.me.lang = d.v; draw(); await store.saveProfile({ lang: d.v }); } else draw(); },
   screen(d) { screen = d.v; note = ''; draw(); },

@@ -40,6 +40,8 @@ Every landlord is off by default (`landlords.enabled`). Before switching one on,
 
 Exact map positions come from Berlin's official address list (Geoportal Berlin, [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0)).
 
+The About page shows the full list with reasons, sources and alert links. It comes from `site/js/sources.js`. Update that file whenever a reader or a rule changes.
+
 | Landlord | State (31 December 2026) |
 | --- | --- |
 | Gewobag, Grand City Property, Adler, Charlottenburger Baugenossenschaft | Read every 20 to 60 minutes, with photos and descriptions where the page has them. No ban on automated reading found in their terms or robots.txt |
