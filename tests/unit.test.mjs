@@ -15,7 +15,7 @@ const flat = o => toFlat({ id: 1, url: 'https://x', landlord_id: 'degewo', plz: 
 const F = o => ({ ...blankFilter(), ...o });
 
 test('website and functions use the same rules', () => {
-  for (const f of ['match.js', 'places.js']) assert.equal(read(`../site/js/${f}`), read(`../supabase/functions/_shared/${f}`), f);
+  for (const f of ['match.js', 'places.js', 'transit.js', 'apply.js', 'letter.js']) assert.equal(read(`../site/js/${f}`), read(`../supabase/functions/_shared/${f}`), f);
 });
 test('min and max, also with a German comma', () => {
   assert.ok(matches(flat(), F({ r: { warm: ['600', '700'], rooms: ['1,5', ''] } })));
@@ -223,4 +223,19 @@ test('notifications: only push services, readable for the device only, removed w
   assert.equal(await push(device, {}, key, 'https://example.org/', answer(410)), 'gone'); assert.equal(await push(device, {}, key, 'https://example.org/', answer(500)), 'failed');
   assert.equal(await push({ ...device, endpoint: 'https://example.org' }, {}, key, 'https://example.org/', () => assert.fail('must not be contacted')), 'gone');
   assert.equal(flatMessage('de', [flat({ id: 7 })], flatLine('de')).url, '#flat-7'); assert.match(flatMessage('en', [flat(), flat()], flatLine('en')).title, /2 new flats/);
+});
+
+test('applying: fit check warns, unknown stays unknown, email only where the landlord offers it', async () => {
+  const { berlinInput, fromBerlin, hurdles, mailLink, mailTo, schufaDays, twin } = await import('../site/js/apply.js'), me = { name: 'A & B', phone: '1', people: 1, income: 3000, wbs: '140', message: '' };
+  const codes = (f, m = me, member = false) => Object.fromEntries(hurdles(f, m, member).map(x => [x[1], x[0]])), base = { type: 'priv', wbs: [], wbsNeeded: false, rooms: 2, size: 48, warm: 900, landlord: 'gewobag', plz: '10115', street: 'Weg 1', url: 'https://example.org/1', det: {} };
+  assert.deepEqual(codes(base), { income: true }); assert.equal(codes({ ...base, warm: 1500 }).income, false);
+  assert.deepEqual(codes({ ...base, warm: null, cold: null, rooms: null }), { income: null, people: null }); assert.deepEqual(codes(base, { ...me, income: null, people: null }), { income: null, people: null });
+  assert.equal(codes({ ...base, wbsNeeded: true, wbs: ['140'] }).wbs, true); assert.equal(codes({ ...base, wbsNeeded: true, wbs: ['140'] }).wbsRooms, undefined); assert.equal(codes({ ...base, wbsNeeded: true, wbs: ['140'], rooms: 3 }).wbsRooms, false);
+  assert.equal(codes({ ...base, wbsNeeded: true, wbs: [] }).wbs, null); assert.equal(codes({ ...base, wbsNeeded: true }, { ...me, wbs: '' }).wbs, false);
+  assert.equal(codes({ ...base, type: 'coop', membersOnly: true }).membersOnly, false); assert.equal(codes({ ...base, type: 'coop', membersOnly: true }, me, true).member, true);
+  assert.equal(mailTo(base), 'vermietung@gewobag.de'); assert.equal(mailTo({ ...base, text: 'Bitte über die Schaltfläche Anfrage senden' }), null); assert.equal(mailTo({ ...base, landlord: 'adler' }), null); assert.equal(mailTo({ ...base, landlord: 'x', det: { apply_email: 'a@b.de?bcc=c@d.de' } }), null);
+  const u = new URL(mailLink(base, me, false)); assert.equal(u.pathname, 'vermietung@gewobag.de'); assert.deepEqual([...u.searchParams.keys()], ['subject', 'body']); assert.match(u.searchParams.get('body'), /A & B/);
+  assert.ok(twin({ ...base, id: 2 }, [{ ...base, id: 1 }])); assert.equal(twin({ ...base, id: 2, size: 70 }, [{ ...base, id: 1 }]), null); assert.equal(twin({ ...base, id: 1 }, [{ ...base, id: 1 }]), null);
+  assert.equal(fromBerlin('2027-01-05T17:00'), '2027-01-05T16:00:00.000Z'); assert.equal(fromBerlin('2027-07-05T17:00'), '2027-07-05T15:00:00.000Z'); assert.equal(berlinInput('2027-07-05T15:00:00Z'), '2027-07-05T17:00');
+  assert.equal(schufaDays('2026-10-10', new Date('2026-12-31T08:00Z')), 10); assert.equal(schufaDays(null), null); assert.ok(schufaDays('2026-06-01', new Date('2026-12-31')) < 0);
 });

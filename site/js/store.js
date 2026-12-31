@@ -36,7 +36,7 @@ export function realStore(config, onRecovery) {
       d.shares = sh.map(x => ({ id: x.id, mine: x.from_id === uid, from: x.from_name, to: x.to_id, flat: x.flat_id, note: x.note, at: Date.parse(x.created_at), seen: !!x.seen_at }));
       d.landlords = l;
       d.alerts = a.map(x => ({ id: x.id, name: x.name, filter: x.filter, on: x.is_on, freq: x.freq }));
-      d.apps = ap.map(x => ({ id: x.flat_id, st: x.status, at: Date.parse(x.created_at), note: x.note }));
+      d.apps = ap.map(x => ({ id: x.flat_id, st: x.status, at: Date.parse(x.created_at), note: x.note, viewing_at: x.viewing_at }));
       d.saved = m.filter(x => x.kind === MARK.saved).map(x => x.flat_id); d.hidden = m.filter(x => x.kind === MARK.hidden).map(x => x.flat_id);
       const by = new Map(l.map(x => [x.id, x])), rows = [];
       for (let from = 0; ; from += 1000) { const page = ok(await sb.from('flats').select('*').is('gone_at', null).order('id').range(from, from + 999)); rows.push(...page); if (page.length < 1000) break; }

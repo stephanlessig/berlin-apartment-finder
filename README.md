@@ -15,7 +15,7 @@ Visitors see only the login page. Flats and personal data come from the database
 | `supabase/functions/send-alerts/` | Sends alert emails through Brevo |
 | `tests/` | `npm test` for the rules and page readers, `tests/db.sh` for the access rules (needs Postgres) |
 
-`site/js/match.js`, `places.js` and `transit.js` are copied to `supabase/functions/_shared/`, so that the site and the emails filter the same way. After a change, run `cp site/js/{match,places,transit}.js supabase/functions/_shared/`.
+`site/js/match.js`, `places.js`, `transit.js`, `apply.js` and `letter.js` are copied to `supabase/functions/_shared/`, so that the site and the emails filter the same way. After a change, run `cp site/js/{match,places,transit,apply,letter}.js supabase/functions/_shared/`.
 
 ## Never commit
 

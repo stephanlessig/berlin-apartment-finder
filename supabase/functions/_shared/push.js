@@ -39,6 +39,6 @@ export async function push(device, message, key, contact, send = fetch) {
 /** The words on the phone. */
 export function flatMessage(lang, flats, line) {
   const L = (e, d) => lang === 'de' ? d : e;
-  return flats.length === 1 ? { title: L('New flat for you', 'Neue Wohnung für dich'), body: `${line(flats[0])}\n${flats[0].who}`, url: `#flat-${flats[0].id}`, tag: 'flat-' + flats[0].id }
+  return flats.length === 1 ? { title: L('New flat for you', 'Neue Wohnung für dich'), body: `${line(flats[0])}\n${flats[0].who}`, url: `#flat-${flats[0].id}`, tag: 'flat-' + flats[0].id, ...(flats[0].watch ? {} : { apply: L('Apply', 'Bewerben') }) }
     : { title: L(`${flats.length} new flats for you`, `${flats.length} neue Wohnungen für dich`), body: flats.slice(0, 3).map(line).join('\n'), url: '#new', tag: 'new-' + flats[0].id };
 }

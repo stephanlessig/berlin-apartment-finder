@@ -41,6 +41,8 @@ const featuresIn = t => Object.keys(FEAT).filter(k => FEAT[k].test(t));
 const tagsOf = list => { const tags = [...new Set(list.map(s => s.trim()).filter(s => s && s.length <= 90))].slice(0, 40); return { tags, features: featuresIn(tags.filter(s => !/^(?:kein|nicht|ohne)/i.test(s)).join(' | ')) }; };
 const minAge = t => { const n = +(t.match(/\bab (?:dem )?(\d{2})\.? (?:Jahren|Jahre\b|Lebensjahr)/i)?.[1] ?? 0); return n >= 40 && n <= 80 ? n : null; };
 const energyClass = s => s?.match(/^\s*(A\+|[A-H])\s*$/)?.[1] ?? null;
+/** The address a listing gives for enquiries. Kept with the flat, never in this repository. */
+const mailIn = html => decode((html ?? '').slice(0, 3000)).match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i)?.[0] ?? null;
 const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '' && v !== '-').map(([k, v]) => [k, String(v).slice(0, 120)]));
 const certificate = s => /bedarf/i.test(s ?? '') ? 'bedarf' : /verbrauch/i.test(s ?? '') ? 'verbrauch' : null;
 const STREET = '([A-ZÄÖÜ][\\wÄÖÜäöüß.\\- ]{2,60}? \\d{1,4} ?[a-zA-Z]?(?:[-/ ]+\\d{1,4} ?[a-zA-Z]?)?)';
@@ -149,7 +151,7 @@ export const wgf = {
     const c = cells(html), at = l => cellAfter(c, l);
     put('street', c.map(x => x.match(new RegExp('^' + STREET + ', 1[0-4]\\d{3} Berlin$'))?.[1]).find(Boolean)); put('deposit', after(t, 'Kaution')); put('min_age', minAge(t)); put('energy_class', energyClass(at('Energieeffizienzklasse')));
     const fee = de(t.match(new RegExp('einmalig\\s+' + N + '\\s*€\\s*Eintrittsgeld'))?.[1]);
-    f.details = clean({ floor_cover: at('Bodenbelag'), entry_fee: fee });
+    f.details = clean({ floor_cover: at('Bodenbelag'), entry_fee: fee, apply_email: mailIn(html.split('Ansprechpartner')[1]) });
     f.tags = [];
     f.photos = photos([...html.matchAll(/<img[^>]*class="attachment-post-thumbnail[^>]*?src="([^"]+)"/g)].map(m => [m[1], null]), 'https://wgf.berlin/');
     return f;
@@ -284,7 +286,7 @@ export const amtsfeld = {
     put('cold', after(t, 'Kaltmiete ca\\.:')); put('warm', after(t, 'Warmmiete ca\\.: (?:\\([^)]*\\) )?')); put('shares', after(t, 'Geschäftsanteile')); put('floor', floorOf(t.match(/Lage: (\d+|EG)/)?.[1]));
     put('energy', de(t.match(new RegExp(N + '\\s*kWh'))?.[1])); put('year', +(t.match(/Baujahr des Gebäudes: (\d{4})/)?.[1]) || null); put('free_from', isoDate(text(html), 'Frei ab:?', today));
     const w = wbsOf(t); f.wbs = w; f.wbs_needed = w.length > 0 || needsWbs(t);
-    f.details = clean({ certificate: certificate(t.match(/Energie(?:bedarf|verbrauch)s?ausweis/i)?.[0]), energy_source: t.match(/Energieträger: ([A-ZÄÖÜ][a-zäöüß]+)/)?.[1], object_no: t.match(/WE-NR: ([\d /]+\d)/)?.[1] });
+    f.details = clean({ certificate: certificate(t.match(/Energie(?:bedarf|verbrauch)s?ausweis/i)?.[0]), energy_source: t.match(/Energieträger: ([A-ZÄÖÜ][a-zäöüß]+)/)?.[1], object_no: t.match(/WE-NR: ([\d /]+\d)/)?.[1], apply_email: mailIn(html.split('Ansprechpartner')[1]) });
     Object.assign(f, tagsOf([...(html.match(/class="ausstattung"[\s\S]*?<\/td>/)?.[0] ?? '').matchAll(/>(?:&nbsp;|\s)*([^<>]*[A-Za-z][^<>]*)</g)].map(m => decode(m[1]).trim())));
     f.photos = photos([...html.matchAll(/src="([^"]*\/immodb\/bilder\/objekte\/[^"]+)"/g)].map(m => [m[1], null]), 'https://www.wbg-amtsfeld.de/');
     return f;
