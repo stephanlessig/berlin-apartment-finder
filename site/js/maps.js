@@ -7,10 +7,17 @@ let map = null, starting = null, host = null, wanted = null, drawnAt = null;
 
 const script = src => new Promise((yes, no) => { const s = document.createElement('script'); s.src = src; s.onload = yes; s.onerror = no; document.head.append(s); });
 
+/** One dot per room, half a dot for a half room. Very large flats get six dots and a plus. */
+function dots(rooms) {
+  const row = document.createElement('span'), n = Math.min(Math.floor(rooms || 0), 6); row.className = 'dots';
+  for (let i = 0; i < n; i++) row.append(document.createElement('b'));
+  if (rooms >= 7) row.append('+'); else if (rooms % 1) { const h = document.createElement('b'); h.className = 'half'; row.append(h); }
+  return row;
+}
 function pinButton(c, view) {
   const b = document.createElement('button'), wbs = c.flats.filter(f => f.wbsNeeded).length, one = c.flats.length === 1, on = c.places.some(g => view.picked.includes(g.key));
-  b.type = 'button'; b.className = 'pin' + (one ? '' : ' many') + (wbs === c.flats.length ? ' wbs' : '') + (c.approx ? ' approx' : ''); b.textContent = view.label(c.flats);
-  if (wbs) { const i = document.createElement('i'); i.textContent = wbs === c.flats.length ? 'WBS' : wbs + ' WBS'; b.append(i); }
+  b.type = 'button'; b.className = 'pin' + (one ? '' : ' many') + (wbs === c.flats.length ? ' wbs' : '') + (c.approx ? ' approx' : ''); if (one) b.append(dots(c.flats[0].rooms)); const t = document.createElement('span'); t.textContent = view.label(c.flats); b.append(t);
+  if (wbs) { const i = document.createElement('i'); i.textContent = wbs === c.flats.length ? 'WBS' : wbs + ' WBS'; t.append(i); }
   b.setAttribute('aria-label', view.describe(c, wbs)); b.setAttribute('aria-pressed', String(on));
   b.addEventListener('click', e => {
     e.stopPropagation();

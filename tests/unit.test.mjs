@@ -165,3 +165,9 @@ test('the landlord overview is complete: a reason for everyone, proof for every 
   assert.deepEqual(SOURCES.filter(s => s.g === 'watch').map(s => s.u).sort(), db);
   for (const L of [(e, d) => e, (e, d) => d]) assert.doesNotMatch(overview(L), /undefined|null|NaN/);
 });
+
+test('alerts use the three traffic light colours, each with an icon and words', () => {
+  const html = overview(e => e), n = c => html.split(`class="bx ${c}"`).length - 1;
+  assert.equal(n('g') + n('y') + n('r'), SOURCES.length);
+  assert.equal(n('r'), SOURCES.filter(s => s.a[0] === 'no').length);
+});

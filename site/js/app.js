@@ -82,7 +82,7 @@ function parts(F) {
 const opt = (v, t, s) => `<option value="${esc(v)}"${String(v) === String(s) ? ' selected' : ''}>${esc(t)}</option>`;
 const field = (id, label, attrs = '') => `<label class="f">${label}<input id="${id}" ${attrs}></label>`;
 const check = (k, v, t, on) => `<label class="c"><input type="checkbox" data-f="${k}" data-v="${v}"${on ? ' checked' : ''}>${esc(t)}</label>`;
-const LOGO = `<svg viewBox="0 0 32 36" aria-hidden="true"><path d="M2 14 16 2l14 12v20H2z" fill="#0176d3"/><rect x="7" y="16" width="7" height="8" fill="#fff"/><rect x="18" y="16" width="7" height="8" fill="#ffc629"/><rect x="12" y="27" width="8" height="7" fill="#fff"/></svg>`;
+const LOGO = '<img src="icon.svg" alt="" width="32" height="32">';
 
 function filterPanel() {
   const F = ui.F;
@@ -105,7 +105,7 @@ ${check('hideA', '', L('Hide flats I applied for', 'Wohnungen mit Bewerbung ausb
 }
 const wbsLine = f => { const fits = wbsFits(f, D.me.wbs); return f.wbsNeeded ? `<br><span class="${fits ? 'good' : 'warn'}">WBS ${esc(f.wbs.join(' / '))} ${L('needed', 'nötig')}</span>` : ''; };
 const ageLine = f => f.minAge ? `<br><span class="warn">${L(`Only for people aged ${f.minAge} or over`, `Nur für Personen ab ${f.minAge} Jahren`)}</span>` : '';
-const applyButton = f => app(f.id) ? `<span class="done">${P(STATUS[app(f.id).st])}</span>` : f.gone ? `<span class="hint">${L('No longer listed', 'Nicht mehr inseriert')}</span>` : `<button class="pri" data-a="apply" data-id="${f.id}">${L('Prepare application', 'Bewerbung vorbereiten')}</button>`;
+const applyButton = (f, text = L('Prepare application', 'Bewerbung vorbereiten')) => app(f.id) ? `<span class="done">${P(STATUS[app(f.id).st])}</span>` : f.gone ? `<span class="hint">${L('No longer listed', 'Nicht mehr inseriert')}</span>` : `<button class="pri" data-a="apply" data-id="${f.id}">${text}</button>`;
 function card(f) {
   const x = distance(f, locate(ui.F.near)), saved = D.saved.includes(f.id), h = hours(f);
   if (f.watch) return `<article class="card"><div class="body"><h3>${esc(title(f))}</h3><div class="own"><i class="t-${f.type}" aria-hidden="true">${esc(f.who[0].toUpperCase())}</i><div>${esc(f.who)}</div></div><p class="hint">${L('This landlord’s page no longer says that nothing is free. Please look at the page itself, as details cannot be read automatically.', 'Auf der Seite dieses Vermieters steht nicht mehr, dass nichts frei ist. Bitte sieh dort selbst nach, denn Einzelheiten lassen sich nicht automatisch lesen.')}</p><div class="row"><a class="btn pri" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${L('Open the offers', 'Angebote öffnen')}</a><button data-a="hide" data-id="${f.id}">${L('Hide', 'Ausblenden')}</button></div></div></article>`;
@@ -113,7 +113,7 @@ function card(f) {
 <div class="body"><div class="price"><span class="big">${eur(f.warm ?? f.cold)}</span><span class="who">${f.warm == null ? f.cold == null ? '' : L('cold', 'kalt') : 'warm' + (f.cold == null ? '' : ` · ${eur(f.cold)} ${L('cold', 'kalt')}`)}</span></div>
 <h3>${esc(title(f))}</h3><div class="fx"><span>${ic('size')}${num(f.size, 1)} m²</span><span>${ic('floor')}${floorT(f)}</span>${f.plz ? `<span>${ic('pin')}${esc(f.plz)}${x == null ? '' : `, ${num(x, 1)} km`}</span>` : ''}</div>
 <div class="own"><i class="t-${f.type}" aria-hidden="true">${esc(f.who.replace(/[„“]/g, '')[0].toUpperCase())}</i><div>${esc(f.who)}${wbsLine(f)}${ageLine(f)}${f.type === 'coop' ? `<br><span class="${isMember(f, D.me) ? 'good' : 'hint'}">${isMember(f, D.me) ? L('You are a member', 'Du bist Mitglied') : f.membersOnly ? L('For members only', 'Nur für Mitglieder') : L('Membership needed', 'Mitgliedschaft nötig')}</span>` : ''}</div></div>
-<div class="row">${applyButton(f)}</div></div></article>`;
+<div class="three"><button data-a="open" data-id="${f.id}" aria-label="Details: ${esc(title(f))}">Details</button><a class="btn" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" aria-label="${L('Original listing', 'Originalinserat')}: ${esc(title(f))}">Original${ic('out')}</a>${applyButton(f, L('Apply', 'Bewerben'))}</div></div></article>`;
 }
 
 // ---------- flats ----------
@@ -126,7 +126,7 @@ function results(keep) {
   $('res').innerHTML = `<div class="head"><h2 class="ct">${list.length} ${list.length === 1 ? L('flat fits', 'Wohnung passt') : L('flats fit', 'Wohnungen passen')}</h2><div class="acts"><div class="seg" role="group" aria-label="${L('View', 'Ansicht')}"><button data-a="mode" data-v="" aria-pressed="${!ui.map}">${ic('list')}${L('List', 'Liste')}</button><button data-a="mode" data-v="1" aria-pressed="${ui.map}">${ic('map')}${L('Map', 'Karte')}</button></div><button id="openf" data-a="openf">${L('Filters', 'Filter')}<span class="n">${active.length}</span></button><button data-a="mkalert">${L('Email me new matches', 'Neue Treffer per E-Mail')}</button><select id="sort" data-s="sort" aria-label="${L('Sort by', 'Sortieren nach')}">${[['new', 'Newest first', 'Neueste zuerst'], ['warm', 'Lowest warm rent', 'Niedrigste Warmmiete'], ['sqm', 'Lowest rent per m²', 'Niedrigste Miete pro m²'], ['size', 'Largest first', 'Größte zuerst'], ['km', 'Nearest first', 'Nächste zuerst']].map(o => opt(o[0], L(o[1], o[2]), F.sort)).join('')}</select></div></div>
 <div class="chips">${active.map(([t, k, v]) => `<button data-a="chip" data-k="${k}" data-v="${esc(v)}" aria-label="${esc(L('Remove filter: ', 'Filter entfernen: ') + t)}">${esc(t)}</button>`).join('')}</div>` +
   (!list.length ? D.flats.length ? `<div class="none"><h2>${L('No flat fits all of these filters', 'Keine Wohnung erfüllt alle Filter')}</h2><p>${L('Remove a filter above, or save this search and get an email when one appears.', 'Entferne oben einen Filter oder speichere die Suche und erhalte eine E-Mail bei neuen Treffern.')}</p><button data-a="reset">${L('Clear all filters', 'Alle Filter löschen')}</button></div>` : `<div class="none"><h2>${L('No flats collected yet', 'Noch keine Wohnungen gesammelt')}</h2><p>${L('Flats appear here once the first landlord is connected.', 'Wohnungen erscheinen hier, sobald der erste Vermieter verbunden ist.')}</p></div>`
-    : ui.map ? `<div style="position:relative"><div id="map" role="group" aria-label="${L('Map of matching flats', 'Karte der passenden Wohnungen')}"></div><div id="mcard"></div></div><div id="legend"><span><i class="k"></i>${L('No WBS needed', 'Ohne WBS')}</span><span><i class="k w"></i>${L('WBS needed', 'WBS nötig')}</span><span><i class="k a"></i>${L('Only the postal code is known', 'Nur Postleitzahl bekannt')}</span></div><p class="hint" id="mn"></p>`
+    : ui.map ? `<div style="position:relative"><div id="map" role="group" aria-label="${L('Map of matching flats', 'Karte der passenden Wohnungen')}"></div><div id="mcard"></div></div><div id="legend"><span><i class="k"></i>${L('No WBS needed', 'Ohne WBS')}</span><span><i class="k w"></i>${L('WBS needed', 'WBS nötig')}</span><span><i class="k d"></i>${L('One dot per room', 'Ein Punkt pro Zimmer')}</span><span><i class="k a"></i>${L('Only the postal code is known', 'Nur Postleitzahl bekannt')}</span></div><p class="hint" id="mn"></p>`
       : `<div class="grid">${list.slice(0, shown).map(card).join('')}</div>${list.length > shown ? `<p style="margin-top:28px;text-align:center"><button data-a="more">${L('Show more flats', 'Mehr Wohnungen zeigen')}</button></p>` : ''}`) +
   (D.hidden.length ? `<p style="margin-top:24px"><button class="txt" data-a="unhide">${L(`Show ${D.hidden.length} hidden again`, `${D.hidden.length} ausgeblendete wieder zeigen`)}</button></p>` : '');
   if (ui.map && list.length) drawMap(list, here);
@@ -212,7 +212,11 @@ const alertForm = () => { const p = parts(ui.F).map(x => x[0]); return `<form cl
 // ---------- sign in ----------
 const foot = () => `<footer><span>Berlin Apartment Finder</span>${Object.keys(PAGES).map(k => `<a href="#${k}">${P(PAGES[k])}</a>`).join('')}</footer>`;
 const page = () => { const k = location.hash.slice(1); return Object.hasOwn(PAGES, k) ? k : null; };
-const langs = () => `<div id="lang" class="seg" role="group" aria-label="${L('Language', 'Sprache')}"><button data-a="lang" data-v="en" aria-pressed="${ui.lang === 'en'}">EN</button><button data-a="lang" data-v="de" aria-pressed="${ui.lang === 'de'}">DE</button></div>`;
+const FLAG = {
+  de: '<path fill="#111" d="M0 0h24v6H0z"/><path fill="#d00" d="M0 5.400h24v5.400H0z"/><path fill="#ffce00" d="M0 10.700h24V16H0z"/>',
+  en: `<path fill="#fff" d="M0 0h24v16H0z"/><path stroke="#b22234" stroke-width="1.240" d="${[0, 1, 2, 3, 4, 5, 6].map(i => `M0 ${(.62 + i * 2.46).toFixed(2)}h24`).join('')}"/><path fill="#3c3b6e" d="M0 0h10.500v8.600H0z"/><path stroke="#fff" stroke-width="1" stroke-linecap="round" d="${[1.7, 4.3, 6.9].flatMap(y => [1.700, 4.100, 6.500, 8.900].map(x => `M${x} ${y}h0`)).join('')}"/>`,
+};
+const langs = () => `<div id="lang" class="seg" role="group" aria-label="${L('Language', 'Sprache')}">${[['en', 'English'], ['de', 'Deutsch']].map(([k, n]) => `<button data-a="lang" data-v="${k}" lang="${k}" aria-label="${n}" title="${n}" aria-pressed="${ui.lang === k}"><svg viewBox="0 0 24 16" aria-hidden="true">${FLAG[k]}</svg></button>`).join('')}</div>`;
 function login() {
   const mail = field('l-mail', L('Email', 'E-Mail'), 'type="email" required autocomplete="username"'), pw = fresh => field('l-pw', fresh ? L('New password, at least 10 characters', 'Neues Passwort, mindestens 10 Zeichen') : L('Password', 'Passwort'), `type="password" required ${fresh ? 'minlength="10" autocomplete="new-password"' : 'autocomplete="current-password"'}`);
   const link = (v, t) => `<button type="button" class="txt" data-a="screen" data-v="${v}" style="justify-self:start">${t}</button>`;
@@ -222,7 +226,7 @@ function login() {
     forgot: [L('Send me a link', 'Link senden'), mail, link('login', L('Back to sign in', 'Zurück zur Anmeldung'))],
     newpass: [L('Save password', 'Passwort speichern'), pw(true), ''],
   }[screen];
-  return `<div id="login"><div class="art">${sky()}</div><form id="lf"><h1>Berlin Apartment Finder</h1><p>${L('Private site. Accounts are by invitation.', 'Private Seite. Konten nur auf Einladung.')}</p>${note ? `<p id="msg" role="alert" class="${note.bad ? 'err' : ''}">${esc(note.text)}</p>` : ''}${S[1]}<button class="pri">${S[0]}</button>${S[2]}<button type="button" class="txt" data-a="lang" data-v="${L('de', 'en')}" style="justify-self:start">${L('Deutsch', 'English')}</button></form></div>${foot()}`;
+  return `<div id="login"><div class="art">${sky()}</div><form id="lf"><img src="icon.svg" alt="" width="64" height="64"><h1>Berlin Apartment Finder</h1><p>${L('Private site. Accounts are by invitation.', 'Private Seite. Konten nur auf Einladung.')}</p>${note ? `<p id="msg" role="alert" class="${note.bad ? 'err' : ''}">${esc(note.text)}</p>` : ''}${S[1]}<button class="pri">${S[0]}</button>${S[2]}<button type="button" class="txt" data-a="lang" data-v="${L('de', 'en')}" style="justify-self:start">${L('Deutsch', 'English')}</button></form></div>${foot()}`;
 }
 function hero() {
   const n = D.flats.filter(f => !f.gone && hours(f) < 24).length, F = ui.F, q = (t, a, v, ph) => `<label class="f">${t}<input ${a} value="${esc(v)}" placeholder="${ph}"></label>`;

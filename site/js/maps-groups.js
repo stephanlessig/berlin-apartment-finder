@@ -19,7 +19,7 @@ export function clusters(gs, zoom, picked = []) {
   const out = [];
   for (const g of [...gs].sort((a, b) => b.flats.length - a.flats.length)) {
     const p = pixel(g.at, zoom), alone = picked.includes(g.key);
-    const near = !alone && out.find(c => !c.alone && Math.abs(c.p[0] - p[0]) < 58 && Math.abs(c.p[1] - p[1]) < 34);
+    const near = !alone && out.find(c => !c.alone && Math.abs(c.p[0] - p[0]) < 76 && Math.abs(c.p[1] - p[1]) < 42);
     if (near) { near.places.push(g); near.flats.push(...g.flats); near.approx &&= g.approx; } else out.push({ p, alone, at: g.at, approx: g.approx, places: [g], flats: [...g.flats] });
   }
   return out;
