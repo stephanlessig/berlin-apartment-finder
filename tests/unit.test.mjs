@@ -82,7 +82,7 @@ test('energy class, deposit and minimum age', () => {
   assert.ok(matches(flat({ energy_class: 'B' }), F({ ecl: 'C' }))); assert.ok(!matches(flat({ energy_class: 'D' }), F({ ecl: 'C' })));
   assert.ok(matches(flat(), F({ ecl: 'C' }))); assert.ok(!matches(flat(), F({ ecl: 'C', unk: false })));
   assert.ok(!matches(flat({ deposit: '2000' }), F({ r: { deposit: ['', '1500'] } })));
-  assert.ok(!matches(flat({ min_age: 60 }), F({ noAge: true }))); assert.ok(matches(flat(), F({ noAge: true })));
+  assert.ok(!matches(flat({ min_age: 60 }), F({ noAge: true }))); assert.ok(!matches(flat({ tags: ['Seniorenwohnen'] }), F({ noAge: true }))); assert.ok(matches(flat(), F({ noAge: true })));
 });
 test('robots.txt', () => {
   const t = 'User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow: /typo3/\nDisallow: /*.json$\nAllow: /typo3/ok';

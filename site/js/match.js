@@ -72,7 +72,7 @@ export function matches(f, F, me = {}, now = Date.now()) {
   if (p && max != null) { const x = distance(f, p); if (x == null ? !missing : x > max) return false; }
   if (!F.feat.every(k => f.feat.includes(k))) return false;
   if (F.ecl && (f.ecl ? CLASSES.indexOf(f.ecl) > CLASSES.indexOf(F.ecl) : !missing)) return false;
-  if (F.noAge && f.minAge) return false;
+  if (F.noAge && (f.minAge || f.tags.some(t => /senior/i.test(t)))) return false;
   if (F.wbs === 'no' && f.wbsNeeded || F.wbs === 'only' && !f.wbsNeeded || F.wbs === 'mine' && wbsFits(f, me.wbs) === false) return false;
   if (F.from || F.to) {
     if (!f.free) { if (!missing) return false; } else if (F.from && f.free < F.from || F.to && f.free > F.to) return false;
