@@ -176,3 +176,11 @@ test('logos load from the landlord, are allowed by the page, and are left out wh
   const { LOGOS } = await import('../site/js/logos.js'), csp = read('../site/index.html');
   for (const [id, u] of Object.entries(LOGOS)) { assert.ok(csp.includes(new URL(u).origin), id); assert.ok(!['covivio', 'wgf', 'amtsfeld'].includes(id)); }
 });
+
+test('messages from strangers are shown as plain text, and every topic is known to the database', async () => {
+  const { contact, inbox, TOPICS } = await import('../site/js/contact.js'), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), L = e => e;
+  const html = inbox([{ id: 1, role: 'landlord', topic: 'object', name: '<img>', org: '<b>', email: 'a"b@example.org', body: '<script>', at: 0, done: false }], L, esc, () => 'today');
+  assert.doesNotMatch(html, /<img|<script|<b>|a"b/); assert.match(html, /not verified/);
+  const sql = read('../supabase/migrations/20261231000003_contact.sql');
+  for (const role in TOPICS) { assert.ok(sql.includes(`role = '${role}' and topic in (${Object.keys(TOPICS[role]).map(t => `'${t}'`).join(',')})`), role); for (const topic in TOPICS[role]) assert.doesNotMatch(contact({ role, topic }, L, esc), /undefined/); }
+});

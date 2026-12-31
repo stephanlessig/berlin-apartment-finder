@@ -7,7 +7,7 @@ const MARK = { saved: 'saved', hidden: 'hidden' };
 export function realStore(config, onRecovery) {
   const sb = window.supabase.createClient(config.supabaseUrl, config.supabaseKey);
   sb.auth.onAuthStateChange(e => { if (e === 'PASSWORD_RECOVERY') onRecovery(); });
-  const d = { flats: [], landlords: [], alerts: [], apps: [], saved: [], hidden: [], me: null, people: null, checks: null };
+  const d = { flats: [], landlords: [], alerts: [], apps: [], saved: [], hidden: [], me: null, people: null, checks: null, messages: null };
   let uid = null;
   const store = {
     data: d,
@@ -37,6 +37,7 @@ export function realStore(config, onRecovery) {
       if (d.me.owner) {
         d.people = ok(await sb.from('invites').select('*').order('created_at'));
         d.checks = ok(await sb.from('checks').select('*').order('id', { ascending: false }).limit(5));
+        if (config.contactForm) d.messages = ok(await sb.from('messages').select('*').order('id', { ascending: false }).limit(200)).map(m => ({ ...m, at: Date.parse(m.created_at), done: !!m.done_at }));
       }
     },
     async claimMap() { try { return ok(await sb.rpc('claim_map_load')) === true; } catch { return false; } },
@@ -64,6 +65,10 @@ export function realStore(config, onRecovery) {
       ok(on ? await sb.from('marks').insert({ flat_id: id, kind }) : await sb.from('marks').delete().eq('flat_id', id).eq('kind', kind));
       d[kind] = d[kind].filter(x => x !== id); if (on) d[kind].push(id);
     },
+    /** Contact form. Works without an account. */
+    async send(m) { ok(await sb.rpc('send_message', m)); },
+    async setMessage(id, done) { ok(await sb.from('messages').update({ done_at: done ? new Date().toISOString() : null }).eq('id', id)); d.messages.find(m => m.id === id).done = done; },
+    async delMessage(id) { ok(await sb.from('messages').delete().eq('id', id)); d.messages = d.messages.filter(m => m.id !== id); },
     async invite(email) { const x = ok(await sb.from('invites').insert({ email }).select().single()); d.people.push(x); },
     async uninvite(email) { ok(await sb.from('invites').delete().eq('email', email)); d.people = d.people.filter(p => p.email !== email); },
   };

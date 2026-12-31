@@ -34,6 +34,10 @@ This repository is public. Passwords, service keys, email addresses of users and
 
 The database allows 300 Google map loads a day and 9,300 a month, counted in Google's time zone. Google's free amount is 10,000 a month. Above the limit, or when Google Maps fails, the site shows OpenStreetMap.
 
+## Contact page
+
+Anyone can write without an account. The form calls the database function `send_message`, which checks the text and allows 5 messages a day per sender and 50 in total. Only the owner can read messages, under Account. Nothing happens automatically when a landlord agrees or objects. `contactForm` in `site/js/config.js` switches the form on. While it is off, the page shows only the email address.
+
 ## Adding a landlord
 
 Every landlord is off by default (`landlords.enabled`). Before switching one on, check its terms and `robots.txt`, write a reader in `_shared/landlords.js`, and compare the results with the real page. Facts and the link are stored. Photos stay on the landlord's server and only their address is stored. Descriptions are stored. Where the terms ask for consent before texts or photos are reused, `landlords.show_media` is false and neither is kept.

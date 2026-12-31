@@ -2,6 +2,7 @@ import { config } from './config.js';
 import { PLACES } from './places.js';
 import { CLASSES, DISTRICTS, FEATURES, blankFilter, distance, isMember, locate, matches, num as toNum, sorted, wbsFits } from './match.js';
 import { house, sky, ic, ico } from './draw.js';
+import { contact, inbox, TOPICS } from './contact.js';
 import { legal, PAGES } from './legal.js';
 import { LOGOS } from './logos.js';
 import { letter, schufaFresh, TEMPLATE } from './letter.js';
@@ -15,8 +16,8 @@ const clone = x => JSON.parse(JSON.stringify(x));
 
 // ---------- state ----------
 const KEY = 'baf-1', demo = ['localhost', '127.0.0.1'].includes(location.hostname) && (!config.supabaseKey || new URLSearchParams(location.search).has('demo')); // never on the public site
-const ui = { lang: 'en', view: 'flats', map: true, maps: '', v: 2, F: blankFilter() };
-try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(ui, o, o.v === 2 ? {} : { map: true, v: 2 }, { F: { ...blankFilter(), ...o.F } }); } catch { /* storage may be blocked */ }
+const ui = { lang: 'en', view: 'flats', map: true, maps: '', v: 3, F: { ...blankFilter(), wbs: 'no' } };
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(ui, o, { v: 3 }, o.v >= 2 ? {} : { map: true }, { F: { ...blankFilter(), ...o.F, ...(o.v === 3 ? {} : { wbs: 'no' }) } }); } catch { /* storage may be blocked */ }
 const remember = () => { try { localStorage.setItem(KEY, JSON.stringify(ui)); } catch { /* same */ } };
 const store = demo ? (await import('./demo.js')).demoStore() : realStore(config, () => { screen = 'newpass'; draw(); });
 const D = store.data, mapKey = demo ? '' : config.googleMapsKey;
@@ -51,8 +52,9 @@ const find = (F, visible) => { const me = who(); return sorted(D.flats.filter(f 
 const drawing = (f, h) => house(f, esc(L('Drawing of a house front. ', 'Zeichnung einer Hausfassade. ') + floorT(f)), h);
 
 const pic = (f, h, i = 0) => f.photos[i] ? `<img src="${esc(f.photos[i].u)}" alt="${esc(f.photos[i].t || L(`Photo ${i + 1}`, `Foto ${i + 1}`))}" loading="lazy" referrerpolicy="no-referrer" data-pic="${f.id}">` : drawing(f, h);
-const wbsShort = { '': ['All flats', 'Alle'], no: ['No WBS needed', 'Ohne WBS'], mine: ['Fits my WBS', 'Mein WBS passt'], only: ['WBS only', 'Nur mit WBS'] };
-const wbsPick = () => `<div class="seg wide" role="group" aria-label="${L('WBS (housing permit)', 'WBS (Wohnberechtigungsschein)')}">${Object.keys(wbsShort).map(k => `<button data-a="wbs" data-v="${k}" aria-pressed="${ui.F.wbs === k}">${P(wbsShort[k])}</button>`).join('')}</div>`;
+/** Flats that need a WBS stay hidden until the person asks for them. Saved alerts keep their own setting. */
+const startFilter = () => ({ ...blankFilter(), wbs: 'no' });
+const wbsPick = () => `<label class="c wbsc"><input type="checkbox" data-w="1"${ui.F.wbs === 'no' ? '' : ' checked'}>${L('Also show flats that need a WBS', 'Auch Wohnungen zeigen, für die ein WBS nötig ist')}</label>`;
 const tile = (icon, t, sub, acts = '') => `<div class="head page"><div class="ttl"><i class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="${ico[icon]}"/></svg></i><div><h1>${t}</h1>${sub ? `<p class="hint">${sub}</p>` : ''}</div></div><div class="acts">${acts}</div></div>`;
 
 /** Active filters as [text, key, value], for the removable buttons and for alert summaries. */
@@ -96,6 +98,7 @@ function filterPanel() {
 <label class="f">${L('Postal codes', 'Postleitzahlen')}<input data-s="plz" value="${esc(F.plz)}" placeholder="10439, 13187, 12"></label><div>${DISTRICTS.map((d, i) => check('d', i, d, F.d.includes(i))).join('')}</div>`) +
   part(2, L('Landlord and access', 'Vermieter und Zugang'), `<div>${Object.keys(TYPES).map(t => check('type', t, P(TYPES[t]), F.type.includes(t))).join('')}</div>
 <label class="f">${L('Landlord', 'Vermieter')}<select data-s="who">${opt('', L('All', 'Alle'), F.who)}${[...D.landlords].sort((a, b) => a.name.localeCompare(b.name)).map(l => opt(l.id, l.name, F.who)).join('')}</select></label>
+<label class="f">WBS<select data-s="wbs">${opt('no', L('Hide flats that need one', 'Wohnungen mit WBS ausblenden'), F.wbs)}${opt('', L('Show all flats', 'Alle Wohnungen zeigen'), F.wbs)}${opt('mine', P(WBS.mine), F.wbs)}${opt('only', P(WBS.only), F.wbs)}</select></label>
 ${range('shares')}
 ${check('mem', '', L('Only cooperatives I belong to', 'Nur Genossenschaften, in denen ich Mitglied bin'), F.mem)}${check('noAge', '', L('Hide flats with a minimum age (senior housing)', 'Wohnungen mit Mindestalter ausblenden (Seniorenwohnen)'), F.noAge)}`) +
   part(3, L('Building and features', 'Gebäude und Ausstattung'), ['floor', 'year', 'energy'].map(range).join('') + `<label class="f">${L('Energy class', 'Energieklasse')}<select data-s="ecl">${opt('', L('Any', 'Alle'), F.ecl)}${CLASSES.slice(0, -1).map(c => opt(c, L(`${c} or better`, `${c} oder besser`), F.ecl)).join('')}</select></label><div>${Object.keys(FEATURES).map(f => check('feat', f, P(FEATURES[f]), F.feat.includes(f))).join('')}</div>`) +
@@ -123,14 +126,14 @@ function card(f) {
 // ---------- flats ----------
 let shown = 0;
 function results(keep) {
-  const F = ui.F, list = find(F, true), active = parts(F), here = locate(F.near);
+  const F = ui.F, list = find(F, true), active = parts(F).filter(x => x[1] !== 'wbs' || F.wbs !== 'no'), here = locate(F.near), wbsMore = !list.length && F.wbs === 'no' ? find({ ...F, wbs: '' }, true).length : 0;
   if (!keep) shown = 60;
   $('nh').textContent = F.near && !here ? L('Not found. Use a Berlin postal code or a place from the list.', 'Nicht gefunden. Bitte Berliner PLZ oder einen Ort aus der Liste eingeben.') : L('Straight-line distance. Flats without an exact address count from the middle of their postal code.', 'Luftlinie. Wohnungen ohne genaue Adresse zählen ab der Mitte ihres Postleitzahlgebiets.');
   $('showb').textContent = L(`Show ${list.length} flats`, `${list.length} Wohnungen zeigen`);
   $('res').innerHTML = `<div class="head"><h2 class="ct">${list.length} ${list.length === 1 ? L('flat fits', 'Wohnung passt') : L('flats fit', 'Wohnungen passen')}</h2><div class="acts"><div class="seg" role="group" aria-label="${L('View', 'Ansicht')}"><button data-a="mode" data-v="" aria-pressed="${!ui.map}">${ic('list')}${L('List', 'Liste')}</button><button data-a="mode" data-v="1" aria-pressed="${ui.map}">${ic('map')}${L('Map', 'Karte')}</button></div><button id="openf" data-a="openf">${L('Filters', 'Filter')}<span class="n">${active.length}</span></button><button data-a="mkalert">${L('Email me new matches', 'Neue Treffer per E-Mail')}</button><select id="sort" data-s="sort" aria-label="${L('Sort by', 'Sortieren nach')}">${[['new', 'Newest first', 'Neueste zuerst'], ['warm', 'Lowest warm rent', 'Niedrigste Warmmiete'], ['sqm', 'Lowest rent per m²', 'Niedrigste Miete pro m²'], ['size', 'Largest first', 'Größte zuerst'], ['km', 'Nearest first', 'Nächste zuerst']].map(o => opt(o[0], L(o[1], o[2]), F.sort)).join('')}</select></div></div>
 <div class="chips">${active.map(([t, k, v]) => `<button data-a="chip" data-k="${k}" data-v="${esc(v)}" aria-label="${esc(L('Remove filter: ', 'Filter entfernen: ') + t)}">${esc(t)}</button>`).join('')}</div>` +
-  (!list.length ? D.flats.length ? `<div class="none"><h2>${L('No flat fits all of these filters', 'Keine Wohnung erfüllt alle Filter')}</h2><p>${L('Remove a filter above, or save this search and get an email when one appears.', 'Entferne oben einen Filter oder speichere die Suche und erhalte eine E-Mail bei neuen Treffern.')}</p><button data-a="reset">${L('Clear all filters', 'Alle Filter löschen')}</button></div>` : `<div class="none"><h2>${L('No flats collected yet', 'Noch keine Wohnungen gesammelt')}</h2><p>${L('Flats appear here once the first landlord is connected.', 'Wohnungen erscheinen hier, sobald der erste Vermieter verbunden ist.')}</p></div>`
-    : ui.map ? `<div style="position:relative"><div id="map" role="group" aria-label="${L('Map of matching flats', 'Karte der passenden Wohnungen')}"></div><div id="mcard"></div></div><div id="legend"><span><i class="k"></i>${L('No WBS needed', 'Ohne WBS')}</span><span><i class="k w"></i>${L('WBS needed', 'WBS nötig')}</span><span><i class="k d"></i>${L('One dot per room', 'Ein Punkt pro Zimmer')}</span><span><i class="k a"></i>${L('Only the postal code is known', 'Nur Postleitzahl bekannt')}</span></div><p class="hint" id="mn"></p>`
+  (!list.length ? D.flats.length ? `<div class="none"><h2>${L('No flat fits all of these filters', 'Keine Wohnung erfüllt alle Filter')}</h2><p>${L('Remove a filter above, or save this search and get an email when one appears.', 'Entferne oben einen Filter oder speichere die Suche und erhalte eine E-Mail bei neuen Treffern.')}</p><div class="acts" style="justify-content:center">${wbsMore ? `<button class="pri" data-a="wbsOn">${wbsMore === 1 ? L('Show 1 flat that needs a WBS', '1 Wohnung mit WBS zeigen') : L(`Show ${wbsMore} flats that need a WBS`, `${wbsMore} Wohnungen mit WBS zeigen`)}</button>` : ''}<button data-a="reset">${L('Clear all filters', 'Alle Filter löschen')}</button></div></div>` : `<div class="none"><h2>${L('No flats collected yet', 'Noch keine Wohnungen gesammelt')}</h2><p>${L('Flats appear here once the first landlord is connected.', 'Wohnungen erscheinen hier, sobald der erste Vermieter verbunden ist.')}</p></div>`
+    : ui.map ? `<div style="position:relative"><div id="map" role="group" aria-label="${L('Map of matching flats', 'Karte der passenden Wohnungen')}"></div><div id="mcard"></div></div><div id="legend"><span><i class="k"></i>${L('No WBS needed', 'Ohne WBS')}</span><span><i class="k w"></i>${L('WBS needed', 'WBS nötig')}<button class="info" data-a="wbsInfo" aria-label="${L('What is a WBS?', 'Was ist ein WBS?')}">i</button></span><span><i class="k d"></i>${L('One dot per room', 'Ein Punkt pro Zimmer')}</span><span><i class="k a"></i>${L('Only the postal code is known', 'Nur Postleitzahl bekannt')}</span></div><p class="hint" id="mn"></p>`
       : `<div class="grid">${list.slice(0, shown).map(card).join('')}</div>${list.length > shown ? `<p style="margin-top:28px;text-align:center"><button data-a="more">${L('Show more flats', 'Mehr Wohnungen zeigen')}</button></p>` : ''}`) +
   (D.hidden.length ? `<p style="margin-top:24px"><button class="txt" data-a="unhide">${L(`Show ${D.hidden.length} hidden again`, `${D.hidden.length} ausgeblendete wieder zeigen`)}</button></p>` : '');
   if (ui.map && list.length) drawMap(list, here);
@@ -172,7 +175,7 @@ ${saved.length ? `<h2 style="margin:40px 0 20px">${L('Saved for later', 'Gemerkt
   },
   account() {
     const p = D.me, coops = D.landlords.filter(l => l.type === 'coop'), sec = (t, h, b) => `<div class="sec"><div><h2>${t}</h2><p class="hint">${h}</p></div><div>${b}</div></div>`;
-    return `${tile('settings', L('Your account', 'Dein Konto'), esc(p.email), `<button data-a="out">${L('Sign out', 'Abmelden')}</button>`)}<form id="pf">
+    return `${tile('settings', L('Your account', 'Dein Konto'), esc(p.email), `<button data-a="out">${L('Sign out', 'Abmelden')}</button>`)}${D.messages ? sec(L('Messages', 'Nachrichten'), L('From the contact page. Only you can read them.', 'Von der Kontaktseite. Nur du kannst sie lesen.'), inbox(D.messages, L, esc, t => new Date(t).toLocaleString(loc(), { dateStyle: 'medium', timeStyle: 'short' }))) : ''}<form id="pf">
 ${sec(L('Application details', 'Bewerbungsdaten'), L('Used to fill in applications. Other people on this site cannot see them.', 'Zum Ausfüllen von Bewerbungen. Andere Personen auf dieser Seite sehen sie nicht.'), `<div class="fg">${field('p-name', 'Name', `value="${esc(p.name)}" maxlength="120" autocomplete="name"`)}${field('p-phone', L('Phone', 'Telefon'), `type="tel" value="${esc(p.phone)}" maxlength="40" autocomplete="tel"`)}${field('p-people', L('People moving in', 'Personen im Haushalt'), `type="number" min="1" max="20" value="${p.people ?? ''}"`)}${field('p-income', L('Monthly net household income in €', 'Haushaltsnetto pro Monat in €'), `type="number" min="0" max="100000" value="${p.income ?? ''}"`)}
 <label class="f">WBS<select id="p-wbs">${opt('', L('I have none', 'Ich habe keinen'), p.wbs)}${['100', '140', '160', '180', '220'].map(w => opt(w, 'WBS ' + w, p.wbs)).join('')}</select></label>${field('p-schufa', L('Date of your SCHUFA report', 'Datum deiner SCHUFA-Auskunft'), `type="date" min="2000-01-01" max="${new Date().toISOString().slice(0, 10)}" value="${esc(p.schufaDate ?? '')}" aria-describedby="sf"`)}</div><p id="sf" style="margin-top:8px">${schufaNote(p.schufaDate)}</p>`)}
 ${sec(L('Message to landlords', 'Nachricht an Vermieter'), L('Always in German. The words in curly brackets are filled in for each flat.', 'Immer auf Deutsch. Wörter in geschweiften Klammern werden je Wohnung ersetzt.'), `<textarea id="p-msg" rows="10" maxlength="4000" lang="de" aria-label="${L('Message', 'Nachricht')}">${esc(p.message || TEMPLATE)}</textarea>`)}
@@ -187,6 +190,14 @@ ${sec(L('Last checks for flats', 'Letzte Abfragen'), '', D.checks.map(c => `<p>$
 };
 
 // ---------- dialogs ----------
+const wbsInfo = () => `<div class="dlg"><h2 id="dt">${L('What is a WBS?', 'Was ist ein WBS?')}</h2>
+<p>${L('A WBS (Wohnberechtigungsschein) is a housing permit. You need one to rent a subsidised flat in Berlin.', 'Ein WBS (Wohnberechtigungsschein) berechtigt dich, eine geförderte Wohnung in Berlin zu mieten.')}</p>
+<ul><li><b>${L('Who can get one:', 'Wer ihn bekommt:')}</b> ${L('usually adults whose household income is below a limit. The limit depends on the size of the household. There are also rules on residence.', 'in der Regel Erwachsene, deren Haushaltseinkommen unter einer Grenze liegt. Die Grenze hängt von der Haushaltsgröße ab. Dazu kommen Regeln zum Aufenthalt.')}</li>
+<li><b>${L('The number:', 'Die Zahl:')}</b> ${L('WBS 100, 140, 160, 180 or 220 stands for the income level. A flat asks for certain levels.', 'WBS 100, 140, 160, 180 oder 220 steht für die Einkommensstufe. Für jede Wohnung gelten bestimmte Stufen.')}</li>
+<li><b>${L('Flat size:', 'Wohnungsgröße:')}</b> ${L('as a rule, one room per person, with exceptions.', 'grundsätzlich ein Raum pro Person, mit Ausnahmen.')}</li>
+<li><b>${L('How to apply:', 'So beantragst du ihn:')}</b> ${L('online or on paper at a citizens’ or housing office (Bürgeramt or Wohnungsamt). It is free and usually valid for one year.', 'online oder auf Papier beim Bürger- oder Wohnungsamt. Er kostet nichts und gilt in der Regel ein Jahr.')}</li></ul>
+<p>${L('A WBS does not guarantee you a flat. If you have one, enter it under Account.', 'Ein WBS garantiert keine Wohnung. Wenn du einen hast, trag ihn unter „Konto“ ein.')}</p>
+<div class="acts"><a class="btn pri" href="https://service.berlin.de/dienstleistung/120671/" target="_blank" rel="noopener noreferrer">${L('Official page and application (German)', 'Offizielle Seite und Antrag')}</a><button data-a="close">${L('Close', 'Schließen')}</button></div></div>`;
 function fits(f) {
   const o = [], w = wbsFits(f, D.me.wbs);
   if (f.wbsNeeded) o.push([w, w ? L('Your WBS fits', 'Dein WBS passt') : w === null ? L('Needs a WBS. The level is not stated.', 'WBS nötig. Die Stufe ist nicht angegeben.') : L(`Needs WBS ${f.wbs.join(' or ')}, which is not in your account`, `WBS ${f.wbs.join(' oder ')} nötig, in deinem Konto nicht hinterlegt`)]);
@@ -237,10 +248,18 @@ function hero() {
   return `<section id="hero">${sky()}<div class="w"><h1>${L('Find your next home in Berlin', 'Finde dein Zuhause in Berlin')}</h1><p>${L(`${n} new flats in the last 24 hours`, `${n} neue Wohnungen in den letzten 24 Stunden`)}</p></div></section>
 <div id="quick">${q(L('Warm rent up to', 'Warmmiete bis'), 'inputmode="decimal" data-r="warm" data-i="1"', F.r.warm?.[1] || '', '€')}${q(L('Rooms from', 'Zimmer ab'), 'inputmode="decimal" data-r="rooms" data-i="0"', F.r.rooms?.[0] || '', '2')}${q(L('Near', 'In der Nähe von'), 'list="places" data-s="near"', F.near, L('Postal code or place', 'PLZ oder Ort'))}${q(L('Within km', 'Umkreis in km'), 'inputmode="decimal" data-s="km"', F.km, '5')}<button class="pri" data-a="toRes">${L('Show flats', 'Wohnungen zeigen')}</button>${wbsPick()}</div>`;
 }
-const badge = () => { const n = document.querySelector('nav [data-v=apps]'); n?.querySelector('.n')?.remove(); if (n && D.apps.length) n.insertAdjacentHTML('beforeend', `<span class="n">${D.apps.length}</span>`); };
+const badge = () => { const n = document.querySelector('nav [data-v=apps]'); n?.querySelector('.n')?.remove(); if (n && D.apps.length) n.insertAdjacentHTML('beforeend', `<span class="n">${D.apps.length}</span>`); const c = document.querySelector('nav [data-v=account]'), k = D.messages?.filter(m => !m.done).length; if (c && k) c.insertAdjacentHTML('beforeend', `<span class="n">${k}<span class="sr"> ${L('new messages', 'neue Nachrichten')}</span></span>`); };
+/** Contact page: what was typed survives a change of role, topic or language. */
+let ct = { role: 'landlord', topic: 'list', sent: false, error: '' };
+const TYPED = ['m-name', 'm-org', 'm-mail', 'm-body'], typed = {};
 function draw() {
+  for (const id of TYPED) if ($(id)) typed[id] = $(id).value;
+  drawAll();
+  for (const id of TYPED) if ($(id)) $(id).value = typed[id] ?? '';
+}
+function drawAll() {
   document.documentElement.lang = ui.lang; remember();
-  if (page()) { $('app').innerHTML = `<header id="top"><div><a id="logo" href="#">${LOGO}<span>Berlin Apartment Finder</span></a>${langs()}</div></header><main class="doc ${page()}"><p><a href="#">${L('Back', 'Zurück')}</a></p><h1>${P(PAGES[page()])}</h1>${legal(page(), L)}</main>${foot()}`; return; }
+  if (page()) { $('app').innerHTML = `<header id="top"><div><a id="logo" href="#">${LOGO}<span>Berlin Apartment Finder</span></a>${langs()}</div></header><main class="doc ${page()}"><p><a href="#">${L('Back', 'Zurück')}</a></p><h1>${P(PAGES[page()])}</h1>${page() === 'contact' ? contact(ct, L, esc, demo || config.contactForm) : legal(page(), L)}</main>${foot()}`; return; }
   if (screen === 'load') { $('app').innerHTML = `<p class="busy" role="status">${L('Loading flats', 'Wohnungen werden geladen')}</p>`; return; }
   if (screen !== 'in') { $('app').innerHTML = login(); return; }
   if (!V[ui.view]) ui.view = 'flats';
@@ -262,7 +281,7 @@ function toast(text, back, ms = 6000) {
 const dialog = html => { $('dlg').innerHTML = html; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; };
 const refresh = () => { const y = scrollY; if (page()) return; if (screen === 'in' && ui.view === 'flats') { remember(); results(true); badge(); } else draw(); scrollTo(0, y); };
 const closeFilters = () => { $('filters')?.classList.remove('open'); document.body.style.overflow = ''; };
-const sync = () => { for (const e of document.querySelectorAll('#quick input,#filters [data-r],#filters [data-s]')) if (e !== document.activeElement) { const d = e.dataset; e.value = d.s ? ui.F[d.s] : ui.F.r[d.r]?.[d.i] || ''; } for (const b of document.querySelectorAll('[data-a=wbs]')) b.setAttribute('aria-pressed', String(b.dataset.v === ui.F.wbs)); };
+const sync = () => { for (const e of document.querySelectorAll('#quick input:not([data-w]),#filters [data-r],#filters [data-s]')) if (e !== document.activeElement) { const d = e.dataset; e.value = d.s ? ui.F[d.s] : ui.F.r[d.r]?.[d.i] || ''; } for (const b of document.querySelectorAll('[data-w]')) b.checked = ui.F.wbs !== 'no'; };
 const refilter = () => { $('filters').innerHTML = filterPanel(); sync(); fitNext = true; selected = []; remember(); results(); };
 async function enter() {
   screen = 'load'; draw(); await store.load(); screen = 'in'; ui.lang = D.me.lang ?? ui.lang; note = ''; fitNext = true; draw();
@@ -276,10 +295,14 @@ const A = {
   screen(d) { screen = d.v; note = ''; draw(); },
   mode(d) { ui.map = !!d.v; fitNext = true; selected = []; remember(); results(); }, unpick() { selected = []; results(true); },
   more() { shown += 60; results(true); }, toRes() { $('res').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
-  reset() { ui.F = { ...blankFilter(), sort: ui.F.sort }; refilter(); },
+  reset() { ui.F = { ...startFilter(), sort: ui.F.sort }; refilter(); },
   openf() { $('filters').classList.add('open'); document.body.style.overflow = 'hidden'; $('closef').focus(); }, closef() { closeFilters(); $('openf')?.focus(); },
-  chip({ k, v }) { const F = ui.F; if (k === 'r') delete F.r[v]; else if (k === 'unk') F.unk = true; else if (Array.isArray(F[k])) F[k] = F[k].filter(x => String(x) !== v); else F[k] = typeof F[k] === 'boolean' ? false : ''; refilter(); },
-  wbs(d) { ui.F.wbs = d.v; refilter(); },
+  chip({ k, v }) { const F = ui.F; if (k === 'r') delete F.r[v]; else if (k === 'unk') F.unk = true; else if (k === 'wbs') F.wbs = 'no'; else if (Array.isArray(F[k])) F[k] = F[k].filter(x => String(x) !== v); else F[k] = typeof F[k] === 'boolean' ? false : ''; refilter(); },
+  wbsOn() { ui.F.wbs = ''; refilter(); }, wbsInfo() { dialog(wbsInfo()); },
+  again() { ct = { ...ct, sent: false, error: '' }; draw(); $('m-body').focus(); },
+  async msgDone(d) { const m = D.messages.find(x => x.id === +d.id); await store.setMessage(m.id, !m.done); draw(); },
+  msgAsk(d) { dialog(`<div class="dlg"><h2 id="dt">${L('Delete this message?', 'Diese Nachricht löschen?')}</h2><p>${L('It cannot be restored. Keep messages from landlords that you may need as proof.', 'Sie lässt sich nicht wiederherstellen. Nachrichten von Vermietern, die als Nachweis dienen können, solltest du behalten.')}</p><div class="acts"><button class="pri" data-a="msgDel" data-id="${+d.id}">${L('Delete', 'Löschen')}</button><button data-a="close">${L('Cancel', 'Abbrechen')}</button></div></div>`); },
+  async msgDel(d) { await store.delMessage(+d.id); $('dlg').close(); draw(); toast(L('Message deleted.', 'Nachricht gelöscht.')); },
   maps(d) { ui.maps = d.v; resetMap(); fitNext = true; draw(); },
   async getSchufa() { const b = await store.getSchufa(), a = document.createElement('a'), ext = { 'application/pdf': 'pdf', 'image/png': 'png' }[b.type] ?? 'jpg'; a.href = URL.createObjectURL(b); a.download = 'SCHUFA.' + ext; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); },
   async delSchufa() { const old = await store.getSchufa(); await store.delSchufa(); draw(); toast(L('File deleted.', 'Datei gelöscht.'), async () => { await store.setSchufa(old); draw(); }); },
@@ -310,6 +333,12 @@ const forms = {
     await store.saveProfile({ name: $('p-name').value.trim(), phone: $('p-phone').value.trim(), people: n('p-people'), income: n('p-income'), wbs: $('p-wbs').value, schufaDate: $('p-schufa').value || null, message: msg === TEMPLATE ? '' : msg, memberOf: [...form.querySelectorAll('[name=coop]:checked')].map(c => c.value) });
     toast(L('Saved.', 'Gespeichert.'));
   },
+  async mf() {
+    const v = id => $(id)?.value.trim() ?? '';
+    try { await store.send({ role: ct.role, topic: ct.topic, name: v('m-name'), org: v('m-org'), email: v('m-mail'), body: v('m-body'), website: v('m-web') }); $('m-body').value = ''; ct = { ...ct, sent: true, error: '' }; }
+    catch (e) { console.error(e); ct.error = /too many/.test(e?.message) ? L('Too many messages today. Please write an email to info@berlinapartmentfinder.de.', 'Heute gab es zu viele Nachrichten. Bitte schreib eine E-Mail an info@berlinapartmentfinder.de.') : L('Your message was not sent. Please try again, or write an email to info@berlinapartmentfinder.de.', 'Die Nachricht wurde nicht gesendet. Bitte versuche es erneut oder schreib eine E-Mail an info@berlinapartmentfinder.de.'); }
+    draw(); if (ct.sent) scrollTo(0, 0);
+  },
   async cf(form) { await store.password($('c-pw').value); form.reset(); toast(L('Password changed.', 'Passwort geändert.')); },
   async iv() { const m = $('i-mail').value.trim().toLowerCase(); await store.invite(m); draw(); toast(L('Added. Your friend can now create an account.', 'Hinzugefügt. Ein Konto kann jetzt angelegt werden.')); },
 };
@@ -331,7 +360,8 @@ addEventListener('submit', e => { e.preventDefault(); const f = e.target, b = f.
 addEventListener('toggle', e => { const i = e.target.dataset?.d; if (i != null) { openGroups = openGroups.filter(x => x !== +i); if (e.target.open) openGroups.push(+i); } }, true);
 addEventListener('input', e => {
   const t = e.target, d = t.dataset, v = t.type === 'checkbox' ? t.checked : t.value, F = ui.F;
-  if (d.s) F[d.s] = v;
+  if (d.w) F.wbs = v ? '' : 'no';
+  else if (d.s) F[d.s] = v;
   else if (d.r) { const r = [...(F.r[d.r] ?? ['', ''])]; r[d.i] = v; if (r[0] || r[1]) F.r[d.r] = r; else delete F.r[d.r]; }
   else if (d.f) { const x = d.f === 'd' ? +d.v : d.v; F[d.f] = Array.isArray(F[d.f]) ? v ? [...F[d.f], x] : F[d.f].filter(y => y !== x) : v; }
   else return;
@@ -339,6 +369,8 @@ addEventListener('input', e => {
 });
 addEventListener('change', e => {
   const t = e.target, d = t.dataset, v = t.type === 'checkbox' ? t.checked : t.value;
+  if (t.name === 'role') { ct = { ...ct, role: t.value, topic: Object.keys(TOPICS[t.value])[0], error: '' }; draw(); document.querySelector('[name=role]:checked').focus(); }
+  if (t.id === 'm-topic') { ct.topic = t.value; draw(); $('m-topic').focus(); }
   if (t.id === 'p-schufa') $('sf').innerHTML = schufaNote(v);
   if (t.id === 'schufa' && t.files[0]) {
     const f = t.files[0];
