@@ -1,4 +1,4 @@
-// Drawings made from the facts of a flat. No photos from landlords are used.
+// Drawings made from the facts of a flat, shown when there is no photo.
 // The house front follows the data: height, age, style, balcony and garden; the lit window sits on the flat's floor.
 export function house(l,label,h=200){
  l={...l,floors:l.floors??Math.max(5,l.floor??0),floor:l.floor??2,year:l.year??1960,rooms:l.rooms??2};

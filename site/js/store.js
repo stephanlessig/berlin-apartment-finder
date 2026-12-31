@@ -23,7 +23,7 @@ export function realStore(config, onRecovery) {
         sb.from('profiles').select('*').eq('id', uid).single(), sb.from('landlords').select('*'), sb.from('alerts').select('*').order('id', { ascending: false }),
         sb.from('applications').select('*').order('created_at', { ascending: false }), sb.from('marks').select('*'),
       ])).map(ok);
-      d.me = { email: p.email, owner: p.is_owner, lang: p.lang, name: p.name, phone: p.phone, people: p.people, income: p.income, wbs: p.wbs, message: p.message, memberOf: p.member_of };
+      d.me = { email: p.email, owner: p.is_owner, lang: p.lang, name: p.name, phone: p.phone, people: p.people, income: p.income, wbs: p.wbs, message: p.message, memberOf: p.member_of, schufaDate: p.schufa_date, schufaFile: await store.schufa() };
       d.landlords = l;
       d.alerts = a.map(x => ({ id: x.id, name: x.name, filter: x.filter, on: x.is_on, freq: x.freq }));
       d.apps = ap.map(x => ({ id: x.flat_id, st: x.status, at: Date.parse(x.created_at), note: x.note }));
@@ -41,9 +41,19 @@ export function realStore(config, onRecovery) {
     },
     async claimMap() { try { return ok(await sb.rpc('claim_map_load')) === true; } catch { return false; } },
     async saveProfile(p) {
-      const { memberOf, ...rest } = p, row = memberOf ? { ...rest, member_of: memberOf } : rest;
+      const { memberOf, schufaDate, ...row } = p; if (memberOf) row.member_of = memberOf; if (schufaDate !== undefined) row.schufa_date = schufaDate;
       ok(await sb.from('profiles').update(row).eq('id', uid)); Object.assign(d.me, p);
     },
+    // The SCHUFA file sits in a private folder that only this account can open.
+    async schufa() { const r = await sb.storage.from('documents').list(uid, { sortBy: { column: 'created_at', order: 'desc' } }), x = r.data?.[0]; return x ? { path: `${uid}/${x.name}`, at: Date.parse(x.created_at), size: x.metadata?.size ?? null } : null; },
+    async setSchufa(file) {
+      const box = sb.storage.from('documents'), old = ok(await box.list(uid)), type = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[file.type];
+      ok(await box.upload(`${uid}/schufa-${Date.now()}.${type}`, file, { contentType: file.type }));
+      if (old.length) ok(await box.remove(old.map(x => `${uid}/${x.name}`)));
+      d.me.schufaFile = await store.schufa();
+    },
+    async getSchufa() { return ok(await sb.storage.from('documents').download(d.me.schufaFile.path)); },
+    async delSchufa() { const box = sb.storage.from('documents'), old = ok(await box.list(uid)); if (old.length) ok(await box.remove(old.map(x => `${uid}/${x.name}`))); d.me.schufaFile = null; },
     async addAlert(a) { const x = ok(await sb.from('alerts').insert({ name: a.name, filter: a.filter, is_on: a.on, freq: a.freq }).select().single()); d.alerts.unshift({ ...a, id: x.id }); },
     async setAlert(id, p) { const { on, ...r } = p; ok(await sb.from('alerts').update(on == null ? r : { ...r, is_on: on }).eq('id', id)); Object.assign(d.alerts.find(a => a.id === id), p); },
     async delAlert(id) { ok(await sb.from('alerts').delete().eq('id', id)); d.alerts = d.alerts.filter(a => a.id !== id); },

@@ -1,23 +1,28 @@
 // One map per visit: Google Maps while free loads are left, otherwise OpenStreetMap.
 // The map object is created once and then reused, because Google counts every new map as a load.
-import { groups } from './maps-groups.js';
+import { clusters, groups } from './maps-groups.js';
 
 const BERLIN = [52.515, 13.4];
-let map = null, starting = null, host = null, wanted = null;
+let map = null, starting = null, host = null, wanted = null, drawnAt = null;
 
 const script = src => new Promise((yes, no) => { const s = document.createElement('script'); s.src = src; s.onload = yes; s.onerror = no; document.head.append(s); });
 
-function pinButton(g, view) {
-  const b = document.createElement('button');
-  b.type = 'button'; b.className = 'pin' + (g.flats.length > 1 ? ' many' : ''); b.textContent = view.label(g.flats);
-  b.setAttribute('aria-label', view.describe(g)); b.setAttribute('aria-pressed', String(view.selected === g.plz));
-  b.addEventListener('click', e => { e.stopPropagation(); wanted.pick(g.plz); });
+function pinButton(c, view) {
+  const b = document.createElement('button'), wbs = c.flats.filter(f => f.wbsNeeded).length, one = c.flats.length === 1, on = c.places.some(g => view.picked.includes(g.key));
+  b.type = 'button'; b.className = 'pin' + (one ? '' : ' many') + (wbs === c.flats.length ? ' wbs' : '') + (c.approx ? ' approx' : ''); b.textContent = view.label(c.flats);
+  if (wbs) { const i = document.createElement('i'); i.textContent = wbs === c.flats.length ? 'WBS' : wbs + ' WBS'; b.append(i); }
+  b.setAttribute('aria-label', view.describe(c, wbs)); b.setAttribute('aria-pressed', String(on));
+  b.addEventListener('click', e => {
+    e.stopPropagation();
+    // Several places under one pin: come closer first, and list the flats once that no longer separates them.
+    if (c.places.length > 1 && map.zoom() < 16) map.fit(bounds(c.places, null, .0004)); else wanted.pick(c.places.map(g => g.key));
+  });
   return b;
 }
-function bounds(gs, circle) {
+function bounds(gs, circle, pad = .01) {
   const pts = gs.map(g => g.at); if (circle) pts.push(circle.at); if (!pts.length) pts.push(BERLIN);
   const a = pts.map(p => p[0]), o = pts.map(p => p[1]);
-  return [[Math.min(...a) - .01, Math.min(...o) - .015], [Math.max(...a) + .01, Math.max(...o) + .015]];
+  return [[Math.min(...a) - pad, Math.min(...o) - pad * 1.5], [Math.max(...a) + pad, Math.max(...o) + pad * 1.5]];
 }
 
 async function osm(el) {
@@ -32,13 +37,13 @@ async function osm(el) {
     kind: 'osm',
     draw(gs, view) {
       layer.clearLayers();
-      if (view.circle) L.circle(view.circle.at, { radius: view.circle.km * 1000, color: '#1f3f94', weight: 2, dashArray: '7 6', fillOpacity: .06, interactive: false }).addTo(layer);
+      if (view.circle) L.circle(view.circle.at, { radius: view.circle.km * 1000, color: '#0176d3', weight: 2, dashArray: '7 6', fillOpacity: .06, interactive: false }).addTo(layer);
       for (const g of gs) {
         const box = document.createElement('div'); box.append(pinButton(g, view));
-        L.marker(g.at, { icon: L.divIcon({ className: 'pw', html: box, iconSize: [0, 0] }), keyboard: false, zIndexOffset: view.selected === g.plz ? 1000 : 0 }).addTo(layer);
+        L.marker(g.at, { icon: L.divIcon({ className: 'pw', html: box, iconSize: [0, 0] }), keyboard: false, zIndexOffset: g.alone ? 1000 : 0 }).addTo(layer);
       }
     },
-    fit: b => m.fitBounds(b, { padding: [24, 24], maxZoom: 14, animate: false }), resize: () => m.invalidateSize(false),
+    fit: b => m.fitBounds(b, { padding: [24, 24], maxZoom: 17, animate: false }), zoom: () => m.getZoom(), onZoom: f => m.on('zoomend', f), resize: () => m.invalidateSize(false),
   };
 }
 
@@ -62,9 +67,9 @@ async function google(el, key, lang) {
     draw(gs, view) {
       shown.forEach(x => x.setMap(null));
       shown = gs.map(g => new Pin(g, pinButton(g, view)));
-      if (view.circle) shown.push(new G.Circle({ map: m, center: { lat: view.circle.at[0], lng: view.circle.at[1] }, radius: view.circle.km * 1000, strokeColor: '#1f3f94', strokeWeight: 2, fillColor: '#1f3f94', fillOpacity: .06, clickable: false }));
+      if (view.circle) shown.push(new G.Circle({ map: m, center: { lat: view.circle.at[0], lng: view.circle.at[1] }, radius: view.circle.km * 1000, strokeColor: '#0176d3', strokeWeight: 2, fillColor: '#0176d3', fillOpacity: .06, clickable: false }));
     },
-    fit: ([a, b]) => m.fitBounds({ south: a[0], west: a[1], north: b[0], east: b[1] }, 24), resize() {},
+    fit: ([a, b]) => m.fitBounds({ south: a[0], west: a[1], north: b[0], east: b[1] }, 24), zoom: () => m.getZoom(), onZoom: f => m.addListener('idle', f), resize() {},
   };
 }
 
@@ -73,7 +78,7 @@ async function start(opts) {
   if (opts.key && await opts.claim()) {
     try {
       // Google reports a wrong key or a used-up quota only after the map is shown.
-      googleFailed = async () => { googleFailed = () => {}; map = await osm(fresh()); render(true); };
+      googleFailed = async () => { googleFailed = () => {}; use(await osm(fresh())); render(true); };
       return await google(fresh(), opts.key, opts.lang);
     } catch { /* fall through to OpenStreetMap */ }
   }
@@ -82,14 +87,18 @@ async function start(opts) {
 function render(fit) {
   if (!map || !wanted) return;
   const gs = groups(wanted.flats);
-  map.resize(); map.draw(gs, wanted);
-  if (fit) map.fit(bounds(gs, wanted.circle));
+  map.resize(); if (fit) map.fit(bounds(gs, wanted.circle));
+  drawnAt = map.zoom(); map.draw(clusters(gs, drawnAt, wanted.picked), wanted);
 }
-/** view = { flats, circle, selected, label, describe, pick }, opts = { key, claim, lang } */
+/** Pins are grouped again whenever the zoom level changes. */
+function use(m) { map = m; m.onZoom(() => { if (map === m && m.zoom() !== drawnAt) render(false); }); }
+/** Forgets the map, so that the next one can come from the other provider. */
+export function resetMap() { map = starting = null; host?.remove(); host = null; googleFailed = () => {}; }
+/** view = { flats, circle, picked: [place keys], label, describe, pick }, opts = { key, claim, lang } */
 export async function showMap(place, view, opts, fit) {
   const first = !host; if (first) { host = document.createElement('div'); }
   place.append(host); wanted = view;
-  starting ??= start(opts).then(m => { map ??= m; });
+  starting ??= start(opts).then(m => { if (!map) use(m); });
   await starting;
   if (place.isConnected && wanted === view) render(fit || first);
   return map.kind;

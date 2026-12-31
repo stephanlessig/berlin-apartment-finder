@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { matches, sorted, toFlat, wbsFits, locate, km, blankFilter } from '../site/js/match.js';
-import { letter } from '../site/js/letter.js';
-import { groups } from '../site/js/maps-groups.js';
+import { letter, schufaFresh } from '../site/js/letter.js';
+import { clusters, groups } from '../site/js/maps-groups.js';
 import { ADAPTERS, robotsAllow, stillNone, de, districtOf } from '../supabase/functions/_shared/landlords.js';
 import { addressUrl, parseStreet, pickAddress } from '../supabase/functions/_shared/geo.js';
 import { alertMail, pick } from '../supabase/functions/_shared/mail.js';
@@ -40,6 +40,18 @@ test('WBS', () => {
 });
 test('sorting puts unknown rents last', () => {
   assert.deepEqual(sorted([flat({ id: 1, warm: null }), flat({ id: 2, warm: 900 }), flat({ id: 3, warm: 500 })], F({ sort: 'warm' })).map(f => f.id), [3, 2, 1]);
+});
+test('exact addresses get their own pin, and close pins join until the map is near', () => {
+  const at = (id, lat, lng) => flat({ id, lat, lng }), gs = groups([at(1, 52.55, 13.41), at(2, 52.551, 13.411), at(3, 52.45, 13.3), flat({ id: 4 })]);
+  assert.equal(gs.length, 4); assert.deepEqual(gs.map(g => g.approx), [false, false, false, true]);
+  assert.equal(clusters(gs, 11).length, 2); assert.equal(clusters(gs, 18).length, 4); assert.equal(clusters(gs, 11, [gs[0].key]).length, 3);
+  assert.equal(clusters(gs, 11).reduce((n, c) => n + c.flats.length, 0), 4);
+  assert.ok(!matches(at(1, 52.55, 13.41), F({ near: '10439', km: '0,1' }))); assert.ok(matches(flat(), F({ near: '10439', km: '0,1' })));
+});
+test('SCHUFA: three months or newer', () => {
+  const now = new Date('2026-12-31T12:00Z'), f = flat(), me = { name: 'A', phone: '1', wbs: '', schufaDate: new Date().toISOString().slice(0, 10) };
+  assert.ok(schufaFresh('2026-10-15', now)); assert.ok(!schufaFresh('2026-09-20', now)); assert.ok(!schufaFresh('2027-01-05', now)); assert.ok(!schufaFresh(null, now));
+  assert.match(letter(f, me, false), /SCHUFA-Auskunft vom/); assert.doesNotMatch(letter(f, { ...me, schufaDate: '2020-01-01' }, false), /SCHUFA/);
 });
 test('pins are grouped by postal code', () => assert.deepEqual(groups([flat(), flat(), flat({ plz: '10115' }), flat({ plz: null })]).map(g => g.flats.length), [2, 1]));
 

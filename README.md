@@ -36,11 +36,15 @@ The database allows 300 Google map loads a day and 9,300 a month, counted in Goo
 
 ## Adding a landlord
 
-Every landlord is off by default (`landlords.enabled`). Before switching one on, check its terms and `robots.txt`, write a reader in `_shared/landlords.js`, and compare the results with the real page. Only basic facts and the link are stored: no photos and no descriptions.
+Every landlord is off by default (`landlords.enabled`). Before switching one on, check its terms and `robots.txt`, write a reader in `_shared/landlords.js`, and compare the results with the real page. Facts and the link are stored. Photos stay on the landlord's server and only their address is stored. Descriptions are stored. Where the terms ask for consent before texts or photos are reused, `landlords.show_media` is false and neither is kept.
 
-| Landlord | State (30 December 2026) |
+Exact map positions come from Berlin's official address list (Geoportal Berlin, [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0)).
+
+| Landlord | State (31 December 2026) |
 | --- | --- |
-| Gewobag, Grand City Property, WBG Friedrichshain | Read every 15 minutes. No ban on automated reading found in their terms or robots.txt |
+| Gewobag, Grand City Property, Adler, Charlottenburger Baugenossenschaft | Read every 20 to 60 minutes, with photos and descriptions where the page has them. No ban on automated reading found in their terms or robots.txt |
+| WBG Friedrichshain, WBG Amtsfeld, Covivio | Read every 30 to 60 minutes. Their terms ask for consent before reuse, so photos and descriptions are not kept |
+| 21 cooperatives with nothing free (`landlords.watch_text`) | Every two hours the site checks whether the page still says so. When the sentence is gone, the page appears as a possible new offer |
 | Deutsche Wohnen | Its search list answers "Unauthorized" to anything but its own search page, so that list is not used. Instead, the sitemap of flat pages named in its robots.txt is read every hour. That sitemap was empty on 31 December 2026; as soon as it names flats, they are read automatically |
 | Vonovia | Not read. Same closed search list, and its sitemap of flat pages was empty too |
 | degewo, Howoge, Gesobau, Stadt und Land, WBM, berlinovo, inberlinwohnen.de | Not read. Their terms or robots.txt rule it out |

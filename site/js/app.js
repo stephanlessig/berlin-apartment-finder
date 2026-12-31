@@ -2,9 +2,10 @@ import { config } from './config.js';
 import { PLACES } from './places.js';
 import { CLASSES, DISTRICTS, FEATURES, blankFilter, distance, isMember, locate, matches, num as toNum, sorted, wbsFits } from './match.js';
 import { house, sky, ic, ico } from './draw.js';
-import { letter, TEMPLATE } from './letter.js';
+import { legal, PAGES } from './legal.js';
+import { letter, schufaFresh, TEMPLATE } from './letter.js';
 import { groups } from './maps-groups.js';
-import { showMap } from './maps.js';
+import { resetMap, showMap } from './maps.js';
 import { realStore } from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -13,12 +14,12 @@ const clone = x => JSON.parse(JSON.stringify(x));
 
 // ---------- state ----------
 const KEY = 'baf-1', demo = ['localhost', '127.0.0.1'].includes(location.hostname) && (!config.supabaseKey || new URLSearchParams(location.search).has('demo')); // never on the public site
-const ui = { lang: 'en', view: 'flats', map: false, F: blankFilter() };
-try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(ui, o, { F: { ...blankFilter(), ...o.F } }); } catch { /* storage may be blocked */ }
+const ui = { lang: 'en', view: 'flats', map: true, maps: '', v: 2, F: blankFilter() };
+try { const o = JSON.parse(localStorage.getItem(KEY)); if (o) Object.assign(ui, o, o.v === 2 ? {} : { map: true, v: 2 }, { F: { ...blankFilter(), ...o.F } }); } catch { /* storage may be blocked */ }
 const remember = () => { try { localStorage.setItem(KEY, JSON.stringify(ui)); } catch { /* same */ } };
 const store = demo ? (await import('./demo.js')).demoStore() : realStore(config, () => { screen = 'newpass'; draw(); });
-const D = store.data;
-let screen = 'load', openGroups = [0, 1], selected = null, fitNext = true, note = '';
+const D = store.data, mapKey = demo ? '' : config.googleMapsKey;
+let screen = 'load', openGroups = [0, 1], selected = [], fitNext = true, note = '';
 
 // ---------- words and numbers ----------
 const L = (en, de) => ui.lang === 'de' ? de : en, P = a => L(a[0], a[1]);
@@ -32,7 +33,7 @@ const hours = f => Math.max(0, Math.round((Date.now() - f.seen) / 36e5));
 const ago = h => h < 24 ? L(`${h} h ago`, `vor ${h} Std.`) : L(`${Math.round(h / 24)} d ago`, `vor ${Math.round(h / 24)} T.`);
 const roomsT = n => n == null ? L('Flat', 'Wohnung') : num(n, 1) + ' ' + (n === 1 ? L('room', 'Zimmer') : L('rooms', 'Zimmer'));
 const floorT = f => f.floor == null ? L('Floor not stated', 'Etage unbekannt') : f.floor === 0 ? L('Ground floor', 'Erdgeschoss') : L('Floor ', 'Etage ') + f.floor + (f.floors ? L(' of ', ' von ') + f.floors : '');
-const title = f => `${roomsT(f.rooms)} in ${DISTRICTS[f.d] ?? 'Berlin'}`;
+const title = f => f.watch ? L('Possible new offers', 'Mögliche neue Angebote') : `${roomsT(f.rooms)} in ${DISTRICTS[f.d] ?? 'Berlin'}`;
 const TYPES = { coop: ['Cooperative', 'Genossenschaft'], state: ['State-owned', 'Landeseigen'], priv: ['For-profit company', 'Privates Unternehmen'] };
 const STATUS = [['Applied', 'Beworben'], ['Viewing', 'Besichtigung'], ['Offer', 'Zusage'], ['Rejected', 'Absage'], ['Withdrawn', 'Zurückgezogen'], ['Your confirmation needed', 'Deine Bestätigung nötig']];
 const RANGE = [['warm', 'Warm rent', 'Warmmiete', '€'], ['cold', 'Cold rent', 'Kaltmiete', '€'], ['sqm', 'Cold rent per m²', 'Kaltmiete pro m²', '€'], ['size', 'Size', 'Größe', 'm²'], ['rooms', 'Rooms', 'Zimmer', ''], ['floor', 'Floor (0 = ground)', 'Etage (0 = Erdgeschoss)', ''], ['year', 'Year built', 'Baujahr', ''], ['energy', 'Energy use per year', 'Energieverbrauch pro Jahr', 'kWh/m²'], ['deposit', 'Deposit', 'Kaution', '€'], ['shares', 'Cooperative shares', 'Genossenschaftsanteile', '€']];
@@ -46,7 +47,12 @@ const AGE = { 24: ['Last 24 hours', 'Letzte 24 Stunden'], 72: ['Last 3 days', 'L
 const flat = id => D.flats.find(f => f.id === +id), app = id => D.apps.find(a => a.id === +id);
 const who = () => ({ wbs: D.me.wbs, memberOf: D.me.memberOf, applied: new Set(D.apps.map(a => a.id)) });
 const find = (F, visible) => { const me = who(); return sorted(D.flats.filter(f => !f.gone && !(visible && D.hidden.includes(f.id)) && matches(f, F, me)), { ...blankFilter(), ...F }); };
-const pic = (f, h) => house(f, esc(L('Drawing of a house front. ', 'Zeichnung einer Hausfassade. ') + floorT(f)), h);
+const drawing = (f, h) => house(f, esc(L('Drawing of a house front. ', 'Zeichnung einer Hausfassade. ') + floorT(f)), h);
+
+const pic = (f, h, i = 0) => f.photos[i] ? `<img src="${esc(f.photos[i].u)}" alt="${esc(f.photos[i].t || L(`Photo ${i + 1}`, `Foto ${i + 1}`))}" loading="lazy" referrerpolicy="no-referrer" data-pic="${f.id}">` : drawing(f, h);
+const wbsShort = { '': ['All flats', 'Alle'], no: ['No WBS needed', 'Ohne WBS'], mine: ['Fits my WBS', 'Mein WBS passt'], only: ['WBS only', 'Nur mit WBS'] };
+const wbsPick = () => `<div class="seg wide" role="group" aria-label="${L('WBS (housing permit)', 'WBS (Wohnberechtigungsschein)')}">${Object.keys(wbsShort).map(k => `<button data-a="wbs" data-v="${k}" aria-pressed="${ui.F.wbs === k}">${P(wbsShort[k])}</button>`).join('')}</div>`;
+const tile = (icon, t, sub, acts = '') => `<div class="head page"><div class="ttl"><i class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="${ico[icon]}"/></svg></i><div><h1>${t}</h1>${sub ? `<p class="hint">${sub}</p>` : ''}</div></div><div class="acts">${acts}</div></div>`;
 
 /** Active filters as [text, key, value], for the removable buttons and for alert summaries. */
 function parts(F) {
@@ -76,7 +82,7 @@ function parts(F) {
 const opt = (v, t, s) => `<option value="${esc(v)}"${String(v) === String(s) ? ' selected' : ''}>${esc(t)}</option>`;
 const field = (id, label, attrs = '') => `<label class="f">${label}<input id="${id}" ${attrs}></label>`;
 const check = (k, v, t, on) => `<label class="c"><input type="checkbox" data-f="${k}" data-v="${v}"${on ? ' checked' : ''}>${esc(t)}</label>`;
-const LOGO = `<svg viewBox="0 0 32 36" aria-hidden="true"><path d="M2 14 16 2l14 12v20H2z" fill="#fff"/><rect x="7" y="16" width="7" height="8" fill="#1f3f94"/><rect x="18" y="16" width="7" height="8" fill="#ffc629"/><rect x="12" y="27" width="8" height="7" fill="#c0301d"/></svg>`;
+const LOGO = `<svg viewBox="0 0 32 36" aria-hidden="true"><path d="M2 14 16 2l14 12v20H2z" fill="#0176d3"/><rect x="7" y="16" width="7" height="8" fill="#fff"/><rect x="18" y="16" width="7" height="8" fill="#ffc629"/><rect x="12" y="27" width="8" height="7" fill="#fff"/></svg>`;
 
 function filterPanel() {
   const F = ui.F;
@@ -89,7 +95,7 @@ function filterPanel() {
 <label class="f">${L('Postal codes', 'Postleitzahlen')}<input data-s="plz" value="${esc(F.plz)}" placeholder="10439, 13187, 12"></label><div>${DISTRICTS.map((d, i) => check('d', i, d, F.d.includes(i))).join('')}</div>`) +
   part(2, L('Landlord and access', 'Vermieter und Zugang'), `<div>${Object.keys(TYPES).map(t => check('type', t, P(TYPES[t]), F.type.includes(t))).join('')}</div>
 <label class="f">${L('Landlord', 'Vermieter')}<select data-s="who">${opt('', L('All', 'Alle'), F.who)}${[...D.landlords].sort((a, b) => a.name.localeCompare(b.name)).map(l => opt(l.id, l.name, F.who)).join('')}</select></label>
-<label class="f">${L('WBS (housing permit)', 'WBS (Wohnberechtigungsschein)')}<select data-s="wbs">${opt('', L('Show all', 'Alle zeigen'), F.wbs)}${Object.keys(WBS).map(k => opt(k, P(WBS[k]), F.wbs)).join('')}</select></label>${range('shares')}
+${range('shares')}
 ${check('mem', '', L('Only cooperatives I belong to', 'Nur Genossenschaften, in denen ich Mitglied bin'), F.mem)}${check('noAge', '', L('Hide flats with a minimum age (senior housing)', 'Wohnungen mit Mindestalter ausblenden (Seniorenwohnen)'), F.noAge)}`) +
   part(3, L('Building and features', 'Gebäude und Ausstattung'), ['floor', 'year', 'energy'].map(range).join('') + `<label class="f">${L('Energy class', 'Energieklasse')}<select data-s="ecl">${opt('', L('Any', 'Alle'), F.ecl)}${CLASSES.slice(0, -1).map(c => opt(c, L(`${c} or better`, `${c} oder besser`), F.ecl)).join('')}</select></label><div>${Object.keys(FEATURES).map(f => check('feat', f, P(FEATURES[f]), F.feat.includes(f))).join('')}</div>`) +
   part(4, L('Move-in and listing', 'Einzug und Inserat'), `<label class="f">${L('Free from', 'Frei ab')}<input type="date" data-s="from" value="${esc(F.from)}"></label><label class="f">${L('Free no later than', 'Frei spätestens')}<input type="date" data-s="to" value="${esc(F.to)}"></label>
@@ -102,10 +108,11 @@ const ageLine = f => f.minAge ? `<br><span class="warn">${L(`Only for people age
 const applyButton = f => app(f.id) ? `<span class="done">${P(STATUS[app(f.id).st])}</span>` : f.gone ? `<span class="hint">${L('No longer listed', 'Nicht mehr inseriert')}</span>` : `<button class="pri" data-a="apply" data-id="${f.id}">${L('Prepare application', 'Bewerbung vorbereiten')}</button>`;
 function card(f) {
   const x = distance(f, locate(ui.F.near)), saved = D.saved.includes(f.id), h = hours(f);
-  return `<article class="card"><div class="shot"><button class="pic" data-a="open" data-id="${f.id}" aria-label="Details: ${esc(title(f))}">${pic(f)}</button>${h < 24 && !f.gone ? `<span class="tag">${L('New, ', 'Neu, ')}${ago(h)}</span>` : ''}<button class="save" data-a="save" data-id="${f.id}" aria-pressed="${saved}" aria-label="${L('Save flat', 'Wohnung merken')}">${ic('heart')}</button></div>
+  if (f.watch) return `<article class="card"><div class="body"><h3>${esc(title(f))}</h3><div class="own"><i class="t-${f.type}" aria-hidden="true">${esc(f.who[0].toUpperCase())}</i><div>${esc(f.who)}</div></div><p class="hint">${L('This landlord’s page no longer says that nothing is free. Please look at the page itself, as details cannot be read automatically.', 'Auf der Seite dieses Vermieters steht nicht mehr, dass nichts frei ist. Bitte sieh dort selbst nach, denn Einzelheiten lassen sich nicht automatisch lesen.')}</p><div class="row"><a class="btn pri" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${L('Open the offers', 'Angebote öffnen')}</a><button data-a="hide" data-id="${f.id}">${L('Hide', 'Ausblenden')}</button></div></div></article>`;
+  return `<article class="card"><div class="shot"><button class="pic" data-a="open" data-id="${f.id}" aria-label="Details: ${esc(title(f))}">${pic(f)}</button>${h < 24 && !f.gone ? `<span class="tag">${L('New, ', 'Neu, ')}${ago(h)}</span>` : ''}${f.wbsNeeded ? '<span class="tag w">WBS</span>' : ''}${f.photos.length > 1 ? `<span class="cnt">${L(`${f.photos.length} photos`, `${f.photos.length} Fotos`)}</span>` : ''}<button class="save" data-a="save" data-id="${f.id}" aria-pressed="${saved}" aria-label="${L('Save flat', 'Wohnung merken')}">${ic('heart')}</button></div>
 <div class="body"><div class="price"><span class="big">${eur(f.warm ?? f.cold)}</span><span class="who">${f.warm == null ? f.cold == null ? '' : L('cold', 'kalt') : 'warm' + (f.cold == null ? '' : ` · ${eur(f.cold)} ${L('cold', 'kalt')}`)}</span></div>
 <h3>${esc(title(f))}</h3><div class="fx"><span>${ic('size')}${num(f.size, 1)} m²</span><span>${ic('floor')}${floorT(f)}</span>${f.plz ? `<span>${ic('pin')}${esc(f.plz)}${x == null ? '' : `, ${num(x, 1)} km`}</span>` : ''}</div>
-<div class="own"><i class="t-${f.type}" aria-hidden="true">${esc(f.who.replace(/[„“]/g, '')[0].toUpperCase())}</i><div>${esc(f.who)}${wbsLine(f)}${ageLine(f)}${f.type === 'coop' ? `<br><span class="${isMember(f, D.me) ? 'good' : 'hint'}">${isMember(f, D.me) ? L('You are a member', 'Du bist Mitglied') : L('Membership needed', 'Mitgliedschaft nötig')}</span>` : ''}</div></div>
+<div class="own"><i class="t-${f.type}" aria-hidden="true">${esc(f.who.replace(/[„“]/g, '')[0].toUpperCase())}</i><div>${esc(f.who)}${wbsLine(f)}${ageLine(f)}${f.type === 'coop' ? `<br><span class="${isMember(f, D.me) ? 'good' : 'hint'}">${isMember(f, D.me) ? L('You are a member', 'Du bist Mitglied') : f.membersOnly ? L('For members only', 'Nur für Mitglieder') : L('Membership needed', 'Mitgliedschaft nötig')}</span>` : ''}</div></div>
 <div class="row">${applyButton(f)}</div></div></article>`;
 }
 
@@ -114,56 +121,61 @@ let shown = 0;
 function results(keep) {
   const F = ui.F, list = find(F, true), active = parts(F), here = locate(F.near);
   if (!keep) shown = 60;
-  $('nh').textContent = F.near && !here ? L('Not found. Use a Berlin postal code or a place from the list.', 'Nicht gefunden. Bitte Berliner PLZ oder einen Ort aus der Liste eingeben.') : L('Measured in a straight line from the centre of the postal code.', 'Luftlinie ab der Mitte des Postleitzahlgebiets.');
+  $('nh').textContent = F.near && !here ? L('Not found. Use a Berlin postal code or a place from the list.', 'Nicht gefunden. Bitte Berliner PLZ oder einen Ort aus der Liste eingeben.') : L('Straight-line distance. Flats without an exact address count from the middle of their postal code.', 'Luftlinie. Wohnungen ohne genaue Adresse zählen ab der Mitte ihres Postleitzahlgebiets.');
   $('showb').textContent = L(`Show ${list.length} flats`, `${list.length} Wohnungen zeigen`);
   $('res').innerHTML = `<div class="head"><h2 class="ct">${list.length} ${list.length === 1 ? L('flat fits', 'Wohnung passt') : L('flats fit', 'Wohnungen passen')}</h2><div class="acts"><div class="seg" role="group" aria-label="${L('View', 'Ansicht')}"><button data-a="mode" data-v="" aria-pressed="${!ui.map}">${ic('list')}${L('List', 'Liste')}</button><button data-a="mode" data-v="1" aria-pressed="${ui.map}">${ic('map')}${L('Map', 'Karte')}</button></div><button id="openf" data-a="openf">${L('Filters', 'Filter')}<span class="n">${active.length}</span></button><button data-a="mkalert">${L('Email me new matches', 'Neue Treffer per E-Mail')}</button><select id="sort" data-s="sort" aria-label="${L('Sort by', 'Sortieren nach')}">${[['new', 'Newest first', 'Neueste zuerst'], ['warm', 'Lowest warm rent', 'Niedrigste Warmmiete'], ['sqm', 'Lowest rent per m²', 'Niedrigste Miete pro m²'], ['size', 'Largest first', 'Größte zuerst'], ['km', 'Nearest first', 'Nächste zuerst']].map(o => opt(o[0], L(o[1], o[2]), F.sort)).join('')}</select></div></div>
 <div class="chips">${active.map(([t, k, v]) => `<button data-a="chip" data-k="${k}" data-v="${esc(v)}" aria-label="${esc(L('Remove filter: ', 'Filter entfernen: ') + t)}">${esc(t)}</button>`).join('')}</div>` +
   (!list.length ? D.flats.length ? `<div class="none"><h2>${L('No flat fits all of these filters', 'Keine Wohnung erfüllt alle Filter')}</h2><p>${L('Remove a filter above, or save this search and get an email when one appears.', 'Entferne oben einen Filter oder speichere die Suche und erhalte eine E-Mail bei neuen Treffern.')}</p><button data-a="reset">${L('Clear all filters', 'Alle Filter löschen')}</button></div>` : `<div class="none"><h2>${L('No flats collected yet', 'Noch keine Wohnungen gesammelt')}</h2><p>${L('Flats appear here once the first landlord is connected.', 'Wohnungen erscheinen hier, sobald der erste Vermieter verbunden ist.')}</p></div>`
-    : ui.map ? `<div style="position:relative"><div id="map" role="group" aria-label="${L('Map of matching flats', 'Karte der passenden Wohnungen')}"></div><div id="mcard"></div></div><p class="hint" id="mn"></p>`
+    : ui.map ? `<div style="position:relative"><div id="map" role="group" aria-label="${L('Map of matching flats', 'Karte der passenden Wohnungen')}"></div><div id="mcard"></div></div><div id="legend"><span><i class="k"></i>${L('No WBS needed', 'Ohne WBS')}</span><span><i class="k w"></i>${L('WBS needed', 'WBS nötig')}</span><span><i class="k a"></i>${L('Only the postal code is known', 'Nur Postleitzahl bekannt')}</span></div><p class="hint" id="mn"></p>`
       : `<div class="grid">${list.slice(0, shown).map(card).join('')}</div>${list.length > shown ? `<p style="margin-top:28px;text-align:center"><button data-a="more">${L('Show more flats', 'Mehr Wohnungen zeigen')}</button></p>` : ''}`) +
   (D.hidden.length ? `<p style="margin-top:24px"><button class="txt" data-a="unhide">${L(`Show ${D.hidden.length} hidden again`, `${D.hidden.length} ausgeblendete wieder zeigen`)}</button></p>` : '');
   if (ui.map && list.length) drawMap(list, here);
 }
 function drawMap(list, here) {
-  const F = ui.F, max = toNum(F.km), gs = groups(list), sel = gs.find(g => g.plz === selected), off = list.length - gs.reduce((a, g) => a + g.flats.length, 0), fit = fitNext;
-  fitNext = false;
-  if (!sel) selected = null;
-  const view = {
-    flats: list, circle: here && max ? { at: here, km: max } : null, selected,
-    label: fs => fs.length > 1 ? L(`${fs.length} flats`, `${fs.length} Whg.`) : eur(fs[0].warm ?? fs[0].cold),
-    describe: g => `${g.plz}: ${g.flats.length} ${g.flats.length === 1 ? L('flat', 'Wohnung') : L('flats', 'Wohnungen')}`,
-    pick: plz => { selected = selected === plz ? null : plz; drawMap(list, here); if (selected && innerWidth < 861) $('mcard').scrollIntoView({ block: 'nearest' }); },
-  };
-  $('mcard').innerHTML = sel ? `<button id="mclose" data-a="unpick">${L('Close', 'Schließen')}</button>${sel.flats.map(card).join('')}` : '';
   const place = $('map');
-  showMap(place, view, { key: config.googleMapsKey, claim: () => store.claimMap(), lang: ui.lang }, fit).then(() => {
-    if (!place.isConnected) return;
-    $('mn').textContent = L('Pins sit in the middle of the postal code area.', 'Die Markierungen liegen in der Mitte des Postleitzahlgebiets.') + (off ? ' ' + L(`${off} flats without a postal code are only in the list.`, `${off} Wohnungen ohne Postleitzahl stehen nur in der Liste.`) : '');
+  if (mapKey && !ui.maps) {
+    place.innerHTML = `<div class="ask"><h3>${L('Which map would you like?', 'Welche Karte möchtest du?')}</h3><p>${L('The map provider receives your IP address and the area you look at. You can change this under Account.', 'Der Kartendienst erhält deine IP-Adresse und den angezeigten Ausschnitt. Du kannst das unter „Konto“ ändern.')} <a href="#privacy">${P(PAGES.privacy)}</a></p><div class="acts"><button data-a="maps" data-v="google">Google Maps</button><button data-a="maps" data-v="osm">OpenStreetMap</button></div></div>`;
+    return;
+  }
+  const max = toNum(ui.F.km), gs = groups(list), off = list.length - gs.reduce((a, g) => a + g.flats.length, 0), fit = fitNext;
+  fitNext = false; selected = selected.filter(k => gs.some(g => g.key === k));
+  const chosen = gs.filter(g => selected.includes(g.key)).flatMap(g => g.flats);
+  const view = {
+    flats: list, circle: here && max ? { at: here, km: max } : null, picked: selected,
+    label: fs => fs.length > 1 ? String(fs.length) : (fs[0].warm ?? fs[0].cold) == null ? L('Rent?', 'Miete?') : eur(fs[0].warm ?? fs[0].cold),
+    describe: (c, wbs) => { const f = c.flats[0], n = c.flats.length; return (n > 1 ? L(`${n} flats`, `${n} Wohnungen`) : `${title(f)}, ${eur(f.warm ?? f.cold)}`) + (wbs ? n === 1 ? L(', WBS needed', ', WBS nötig') : L(`, ${wbs} need a WBS`, `, ${wbs} mit WBS`) : ''); },
+    pick: keys => { selected = keys.every(k => selected.includes(k)) ? [] : keys; drawMap(list, here); if (selected.length && innerWidth < 861) $('mcard').scrollIntoView({ block: 'nearest' }); },
+  };
+  $('mcard').innerHTML = chosen.length ? `<button id="mclose" data-a="unpick">${L('Close', 'Schließen')}</button>${chosen.map(card).join('')}` : '';
+  showMap(place, view, { key: ui.maps === 'google' ? mapKey : '', claim: () => store.claimMap(), lang: ui.lang }, fit).then(() => {
+    if (place.isConnected) $('mn').textContent = off ? L(`${off} without a postal code: only in the list.`, `${off} ohne Postleitzahl: nur in der Liste.`) : '';
   }).catch(() => { place.innerHTML = `<p class="busy">${L('The map could not load. The list still works.', 'Die Karte konnte nicht geladen werden. Die Liste funktioniert weiter.')}</p>`; });
 }
 
 // ---------- other pages ----------
+const schufaNote = d => !d ? `<span class="hint">${L('Landlords usually ask for a report that is 3 months old or newer.', 'Vermieter verlangen meist eine Auskunft, die höchstens 3 Monate alt ist.')}</span>` : schufaFresh(d) ? `<span class="good">${L('3 months old or newer. Your messages will mention it.', 'Höchstens 3 Monate alt. Deine Nachrichten erwähnen sie.')}</span>` : `<span class="warn">${L('Older than 3 months. Your messages will not mention it.', 'Älter als 3 Monate. Deine Nachrichten erwähnen sie nicht.')}</span>`;
 const V = {
   flats: () => `<div class="two"><aside id="filters" aria-label="${L('Filters', 'Filter')}">${filterPanel()}</aside><section id="res"></section></div>`,
-  alerts: () => `<div class="head"><h1>${L('Email alerts', 'E-Mail-Benachrichtigungen')}</h1><button class="pri" data-a="go" data-v="flats">${L('New alert from filters', 'Neue Suche aus Filtern')}</button></div>
-<p class="hint">${L('Sent to', 'Gesendet an')} ${esc(D.me.email)}. ${L('One email never repeats a flat you already received.', 'Eine Wohnung wird dir nie zweimal geschickt.')}</p>
+  alerts: () => `${tile('alerts', L('Email alerts', 'E-Mail-Benachrichtigungen'), `${L('Sent to', 'Gesendet an')} ${esc(D.me.email)}. ${L('You never get the same flat twice.', 'Eine Wohnung wird dir nie zweimal geschickt.')}`, `<button class="pri" data-a="go" data-v="flats">${L('New alert from filters', 'Neue Suche aus Filtern')}</button>`)}
 <div class="list">${D.alerts.map(a => `<div class="item nopic"><div><h3>${esc(a.name)}</h3><p>${esc(parts(a.filter).map(x => x[0]).join(' · ') || L('All flats', 'Alle Wohnungen'))}</p><p class="hint">${L(`${find(a.filter).length} current matches`, `${find(a.filter).length} aktuelle Treffer`)}</p></div>
 <div class="acts"><label class="c"><input type="checkbox" data-al="on" data-id="${a.id}"${a.on ? ' checked' : ''}>${L('On', 'An')}</label><select data-al="freq" data-id="${a.id}" style="width:auto" aria-label="${L('How often', 'Wie oft')}">${opt('now', L('Right away', 'Sofort'), a.freq)}${opt('day', L('Once a day', 'Einmal täglich'), a.freq)}</select><button data-a="editA" data-id="${a.id}">${L('Open', 'Öffnen')}</button><button data-a="delA" data-id="${a.id}">${L('Delete', 'Löschen')}</button></div></div>`).join('') || `<div class="item nopic"><p>${L('No alerts yet. Set filters under Flats, then choose “Email me new matches”.', 'Noch keine Benachrichtigungen. Filter unter „Wohnungen“ setzen, dann „Neue Treffer per E-Mail“ wählen.')}</p></div>`}</div>`,
   apps() {
     const saved = D.saved.filter(i => !app(i)).map(flat).filter(Boolean);
-    return `<h1>${L('Applications', 'Bewerbungen')}</h1><div class="list" style="margin-top:20px">${D.apps.map(a => { const f = flat(a.id); return !f ? '' : `<div class="item"><div class="thumb">${pic(f, 150)}</div><div><h3>${esc(title(f))}, ${eur(f.warm ?? f.cold)}</h3><p>${esc(f.who)}${f.plz ? `, ${esc(f.plz)} Berlin` : ''}</p><p class="hint">${L('Applied on', 'Beworben am')} ${day(a.at)}</p><div class="steps" aria-hidden="true">${[0, 1, 2].map(i => `<i class="${(a.st === 5 ? 0 : a.st < 3 ? a.st : -1) >= i ? 'on' : ''}"></i>`).join('')}</div></div>
+    return `${tile('apps', L('Applications', 'Bewerbungen'), L(`${D.apps.length} so far`, `Bisher ${D.apps.length}`))}<div class="list">${D.apps.map(a => { const f = flat(a.id); return !f ? '' : `<div class="item"><div class="thumb">${pic(f, 150)}</div><div><h3>${esc(title(f))}, ${eur(f.warm ?? f.cold)}</h3><p>${esc(f.who)}${f.plz ? `, ${esc(f.plz)} Berlin` : ''}</p><p class="hint">${L('Applied on', 'Beworben am')} ${day(a.at)}</p>${a.st === 3 || a.st === 4 ? `<p class="warn">${P(STATUS[a.st])}</p>` : `<div class="steps" aria-hidden="true">${[0, 1, 2].map(i => { const now = a.st === 5 ? 0 : a.st; return `<i class="${i < now ? 'past' : i === now ? 'on' : ''}">${P(STATUS[i])}</i>`; }).join('')}</div>`}</div>
 <div class="acts"><select data-ap="st" data-id="${a.id}" style="width:auto" aria-label="Status">${STATUS.map((s, i) => opt(i, P(s), a.st)).join('')}</select><button data-a="open" data-id="${a.id}">${L('Flat', 'Wohnung')}</button></div>
 <label class="f" style="grid-column:1/-1">${L('Notes', 'Notizen')}<input data-ap="note" data-id="${a.id}" value="${esc(a.note)}" maxlength="2000" placeholder="${L('Viewing date, contact person', 'Besichtigungstermin, Ansprechperson')}"></label></div>`; }).join('') || `<div class="item nopic"><p>${L('You have not applied for any flat yet.', 'Du hast dich noch auf keine Wohnung beworben.')}</p></div>`}</div>
 ${saved.length ? `<h2 style="margin:40px 0 20px">${L('Saved for later', 'Gemerkt')}</h2><div class="grid">${saved.map(card).join('')}</div>` : ''}`;
   },
   account() {
     const p = D.me, coops = D.landlords.filter(l => l.type === 'coop'), sec = (t, h, b) => `<div class="sec"><div><h2>${t}</h2><p class="hint">${h}</p></div><div>${b}</div></div>`;
-    return `<div class="head"><h1>${L('Your account', 'Dein Konto')}</h1><button data-a="out">${L('Sign out', 'Abmelden')}</button></div><form id="pf">
+    return `${tile('settings', L('Your account', 'Dein Konto'), esc(p.email), `<button data-a="out">${L('Sign out', 'Abmelden')}</button>`)}<form id="pf">
 ${sec(L('Application details', 'Bewerbungsdaten'), L('Used to fill in applications. Other people on this site cannot see them.', 'Zum Ausfüllen von Bewerbungen. Andere Personen auf dieser Seite sehen sie nicht.'), `<div class="fg">${field('p-name', 'Name', `value="${esc(p.name)}" maxlength="120" autocomplete="name"`)}${field('p-phone', L('Phone', 'Telefon'), `type="tel" value="${esc(p.phone)}" maxlength="40" autocomplete="tel"`)}${field('p-people', L('People moving in', 'Personen im Haushalt'), `type="number" min="1" max="20" value="${p.people ?? ''}"`)}${field('p-income', L('Monthly net household income in €', 'Haushaltsnetto pro Monat in €'), `type="number" min="0" max="100000" value="${p.income ?? ''}"`)}
-<label class="f">WBS<select id="p-wbs">${opt('', L('I have none', 'Ich habe keinen'), p.wbs)}${['100', '140', '160', '180', '220'].map(w => opt(w, 'WBS ' + w, p.wbs)).join('')}</select></label></div>`)}
+<label class="f">WBS<select id="p-wbs">${opt('', L('I have none', 'Ich habe keinen'), p.wbs)}${['100', '140', '160', '180', '220'].map(w => opt(w, 'WBS ' + w, p.wbs)).join('')}</select></label>${field('p-schufa', L('Date of your SCHUFA report', 'Datum deiner SCHUFA-Auskunft'), `type="date" min="2000-01-01" max="${new Date().toISOString().slice(0, 10)}" value="${esc(p.schufaDate ?? '')}" aria-describedby="sf"`)}</div><p id="sf" style="margin-top:8px">${schufaNote(p.schufaDate)}</p>`)}
 ${sec(L('Message to landlords', 'Nachricht an Vermieter'), L('Always in German. The words in curly brackets are filled in for each flat.', 'Immer auf Deutsch. Wörter in geschweiften Klammern werden je Wohnung ersetzt.'), `<textarea id="p-msg" rows="10" maxlength="4000" lang="de" aria-label="${L('Message', 'Nachricht')}">${esc(p.message || TEMPLATE)}</textarea>`)}
 ${coops.length ? sec(L('My cooperatives', 'Meine Genossenschaften'), L('For all others, the message says that you would like to join.', 'Bei allen anderen steht in der Nachricht, dass du beitreten möchtest.'), `<div class="fg" style="gap:0 14px">${coops.map(c => `<label class="c"><input type="checkbox" name="coop" value="${esc(c.id)}"${p.memberOf.includes(c.id) ? ' checked' : ''}>${esc(c.name)}</label>`).join('')}</div>`) : ''}
 <p style="padding-bottom:26px"><button class="pri">${L('Save changes', 'Änderungen speichern')}</button></p></form>
+${sec(L('SCHUFA file', 'SCHUFA-Datei'), L('Private: only your account can open it here. It is never sent automatically. PDF, JPG or PNG up to 10 MB.', 'Privat: Nur dein Konto kann sie hier öffnen. Sie wird nie automatisch gesendet. PDF, JPG oder PNG bis 10 MB.'), `<div class="acts">${p.schufaFile ? `<span class="done">${L('Uploaded on', 'Hochgeladen am')} ${day(p.schufaFile.at)}</span><button data-a="getSchufa">${L('Download', 'Herunterladen')}</button><button data-a="delSchufa">${L('Delete', 'Löschen')}</button>` : ''}<label class="btn${p.schufaFile ? '' : ' pri'}">${p.schufaFile ? L('Replace', 'Ersetzen') : L('Upload file', 'Datei hochladen')}<input type="file" id="schufa" accept="application/pdf,image/jpeg,image/png"></label></div>`)}
+${mapKey ? sec(L('Map', 'Karte'), L('Used on this device. Google Maps switches to OpenStreetMap when the free amount for the day is used up.', 'Gilt auf diesem Gerät. Google Maps wechselt zu OpenStreetMap, wenn das kostenlose Tageskontingent aufgebraucht ist.'), `<div class="seg" role="group" aria-label="${L('Map', 'Karte')}">${[['google', 'Google Maps'], ['osm', 'OpenStreetMap']].map(([v, t]) => `<button data-a="maps" data-v="${v}" aria-pressed="${ui.maps === v}">${t}</button>`).join('')}</div>`) : ''}
 ${demo ? '' : `<form id="cf">${sec(L('Password', 'Passwort'), L('At least 10 characters.', 'Mindestens 10 Zeichen.'), `<div class="fg">${field('c-pw', L('New password', 'Neues Passwort'), 'type="password" minlength="10" required autocomplete="new-password"')}<div style="align-self:end"><button>${L('Change password', 'Passwort ändern')}</button></div></div>`)}</form>`}
 ${D.people ? `<form id="iv">${sec(L('People', 'Personen'), L('Only people on this list can create an account. Removing someone ends their access.', 'Nur Personen auf dieser Liste können ein Konto anlegen. Wer entfernt wird, verliert den Zugang.'), `<div>${D.people.map(x => `<div class="acts" style="justify-content:space-between"><span>${esc(x.email)}</span>${x.is_owner ? `<span class="hint">${L('Owner', 'Verwaltung')}</span>` : `<button type="button" data-a="uninvite" data-v="${esc(x.email)}">${L('Remove', 'Entfernen')}</button>`}</div>`).join('')}</div><div class="fg" style="margin-top:14px">${field('i-mail', L('Email of a friend', 'E-Mail einer Freundin oder eines Freundes'), 'type="email" required')}<div style="align-self:end"><button>${L('Add', 'Hinzufügen')}</button></div></div>`)}</form>
 ${sec(L('Last checks for flats', 'Letzte Abfragen'), '', D.checks.map(c => `<p>${esc(c.landlord_id)}, ${new Date(c.at).toLocaleString(loc(), { dateStyle: 'short', timeStyle: 'short' })}: ${c.error ? `<span class="warn">${esc(c.error)}</span>` : L(`${c.found} listed, ${c.added} new`, `${c.found} inseriert, ${c.added} neu`)}</p>`).join('') || `<p>${L('None yet.', 'Noch keine.')}</p>`)}` : ''}`;
@@ -176,26 +188,31 @@ function fits(f) {
   if (f.wbsNeeded) o.push([w, w ? L('Your WBS fits', 'Dein WBS passt') : w === null ? L('Needs a WBS. The level is not stated.', 'WBS nötig. Die Stufe ist nicht angegeben.') : L(`Needs WBS ${f.wbs.join(' or ')}, which is not in your account`, `WBS ${f.wbs.join(' oder ')} nötig, in deinem Konto nicht hinterlegt`)]);
   if (f.minAge) o.push([false, L(`Only for people aged ${f.minAge} or over`, `Nur für Personen ab ${f.minAge} Jahren`)]);
   if (f.type === 'coop') o.push([true, isMember(f, D.me) ? L('You are a member of this cooperative', 'Du bist Mitglied dieser Genossenschaft') : L('Membership needed. The message says that you would like to join.', 'Mitgliedschaft nötig. Die Nachricht nennt deinen Beitrittswunsch.')]);
+  if (f.membersOnly && !isMember(f, D.me)) o.push([false, L('Offered to members only', 'Nur für Mitglieder angeboten')]);
   if (f.warm && D.me.income) { const s = Math.round(f.warm / D.me.income * 100); o.push([s <= 33, L(`Warm rent is ${s}% of your net income`, `Warmmiete entspricht ${s} % deines Nettoeinkommens`)]); }
   return o;
 }
 function detail(f) {
-  const costs = [['#2f63d8', L('Cold rent', 'Kaltmiete'), f.cold], ['#ffc629', L('Service charges', 'Betriebskosten'), f.nk], ['#c0301d', L('Heating', 'Heizkosten'), f.heat]].filter(c => c[2]), sum = costs.reduce((a, c) => a + c[2], 0);
+  const costs = [['#0176d3', L('Cold rent', 'Kaltmiete'), f.cold], ['#e0962a', L('Service charges', 'Betriebskosten'), f.nk], ['#7b3fc4', L('Heating', 'Heizkosten'), f.heat]].filter(c => c[2]), sum = costs.reduce((a, c) => a + c[2], 0);
   const facts = [[L('Size', 'Größe'), num(f.size, 2) + (f.size ? ' m²' : '')], [L('Rooms', 'Zimmer'), num(f.rooms, 1)], [L('Cold rent per m²', 'Kaltmiete pro m²'), f.sqm == null ? num(null) : eur(f.sqm, 2)], [L('Floor', 'Etage'), floorT(f)], [L('Free from', 'Frei ab'), day(f.free)], [L('Year built', 'Baujahr'), f.year ?? num(null)], [L('Energy use', 'Energieverbrauch'), f.energy == null ? num(null) : num(f.energy) + ' kWh/m²'], [L('Energy class', 'Energieklasse'), f.ecl ?? num(null)], [L('Deposit', 'Kaution'), f.deposit == null ? num(null) : eur(f.deposit)], ...(f.shares == null ? [] : [[L('Cooperative shares', 'Genossenschaftsanteile'), eur(f.shares)]]), ...Object.keys(DET).filter(k => f.det[k]).map(k => [P(DET[k]), k === 'entry_fee' ? eur(+f.det[k]) : W(f.det[k])]), [L('First seen', 'Zuerst gesehen'), ago(hours(f))]];
   const known = f.feat.filter(k => FEATURES[k]).map(k => P(FEATURES[k])), more = f.tags.filter(t => !SAME.test(t)).map(W).filter(t => !known.includes(t)), place = [f.street, [f.plz, 'Berlin'].filter(Boolean).join(' ') + (f.locality ? ` (${f.locality})` : '')].filter(Boolean).join(', ');
-  return `<button class="x" data-a="close" aria-label="${L('Close', 'Schließen')}">×</button>${pic(f, 150)}<div class="dlg"><div><h2 id="dt">${esc(title(f))}</h2><p>${f.street ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${f.street}, ${f.plz ?? ''} Berlin`)}" target="_blank" rel="noopener noreferrer">${esc(place)}</a>` : esc(place)}<br>${esc(f.who)} (${P(TYPES[f.type])})</p></div>
+  return `<button class="x" data-a="close" aria-label="${L('Close', 'Schließen')}">×</button>${f.photos.length ? `<div class="gal" tabindex="0" role="group" aria-label="${L('Photos', 'Fotos')}">${f.photos.map((x, i) => `<figure>${pic(f, 150, i)}<figcaption>${esc([x.t, `${i + 1} / ${f.photos.length}`].filter(Boolean).join(', '))}</figcaption></figure>`).join('')}</div>` : drawing(f, 150)}<div class="dlg"><div><h2 id="dt">${esc(title(f))}</h2>${f.head ? `<p lang="de">${esc(f.head)}</p>` : ''}<p>${f.street ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${f.street}, ${f.plz ?? ''} Berlin`)}" target="_blank" rel="noopener noreferrer">${esc(place)}</a>` : esc(place)}<br>${esc(f.who)} (${P(TYPES[f.type])})</p></div>
 <div><div class="big" style="font-size:30px;font-weight:600;margin-bottom:10px">${eur(f.warm ?? f.cold)}${f.warm != null ? ' warm' : f.cold != null ? L(' cold', ' kalt') : ''}</div>${costs.length > 1 ? `<div class="bar" aria-hidden="true">${costs.map(c => `<span style="width:${c[2] / sum * 100}%;background:${c[0]}"></span>`).join('')}</div><div class="costs">${costs.map(c => `<span><i style="background:${c[0]}"></i>${c[1]} ${eur(c[2])}</span>`).join('')}</div>` : ''}</div>
 ${fits(f).length ? `<div><h3 style="margin-bottom:8px">${L('Does it fit you?', 'Passt sie zu dir?')}</h3><ul class="chk">${fits(f).map(x => `<li class="${x[0] ? 'good' : 'warn'}">${esc(x[1])}</li>`).join('')}</ul></div>` : ''}
-<dl>${facts.map(x => `<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join('')}</dl>${known.length || more.length ? `<p>${esc([...known, ...more].join(', '))}</p>` : ''}
+<dl>${facts.map(x => `<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join('')}</dl>${known.length || more.length ? `<p>${esc([...known, ...more].join(', '))}</p>` : ''}${f.text ? `<div><h3 style="margin-bottom:8px">${L('Description', 'Beschreibung')}</h3><p class="desc" lang="de">${esc(f.text)}</p><p class="hint">${L('Text and photos:', 'Text und Fotos:')} ${esc(f.who)}</p></div>` : f.photos.length ? '' : `<p class="hint">${L('Photos and description are only on the original page.', 'Fotos und Beschreibung gibt es nur im Originalinserat.')}</p>`}
 <div class="acts">${applyButton(f)}<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${L('Open the original listing', 'Originalinserat öffnen')}</a><button data-a="hide" data-id="${f.id}">${L('Hide this flat', 'Wohnung ausblenden')}</button></div></div>`;
 }
 const prepare = f => `<button class="x" data-a="close" aria-label="${L('Close', 'Schließen')}">×</button><div class="dlg"><h2 id="dt" style="padding-right:50px">${L('Apply on the landlord’s site', 'Beim Vermieter bewerben')}</h2>
 ${f.wbsNeeded && !wbsFits(f, D.me.wbs) ? `<p class="warn">${esc(fits(f)[0][1])}</p>` : ''}<p>${L('1. Copy the text. 2. Paste it into the form on the landlord’s site and send it. 3. Come back and mark the flat as applied.', '1. Text kopieren. 2. Im Formular des Vermieters einfügen und absenden. 3. Hier als beworben markieren.')}</p>
 <textarea id="ltr" rows="10" lang="de" ${f.limit ? `maxlength="${f.limit}"` : ''} aria-label="${L('Message', 'Nachricht')}">${esc(letter(f, D.me, isMember(f, D.me)))}</textarea>${f.limit ? `<p class="hint">${L(`This landlord’s form takes at most ${f.limit} characters.`, `Das Formular dieses Vermieters erlaubt höchstens ${f.limit} Zeichen.`)}</p>` : ''}${D.me.name && D.me.phone ? '' : `<p class="warn">${L('Your name or phone number is missing. Add it under Account.', 'Name oder Telefonnummer fehlt. Bitte unter „Konto“ ergänzen.')}</p>`}
+<p>${schufaFresh(D.me.schufaDate) || !D.me.schufaDate ? '' : schufaNote(D.me.schufaDate)}</p>${D.me.schufaFile ? `<p class="hint">${L('If the form asks for a SCHUFA report:', 'Falls das Formular eine SCHUFA-Auskunft verlangt:')} <button class="txt" data-a="getSchufa">${L('download your file', 'deine Datei herunterladen')}</button></p>` : ''}
 <div class="acts"><button class="pri" data-a="copy">${L('Copy text', 'Text kopieren')}</button><a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${L('Open the landlord’s page', 'Seite des Vermieters öffnen')}</a><button data-a="mark" data-id="${f.id}">${L('Mark as applied', 'Als beworben markieren')}</button></div></div>`;
 const alertForm = () => { const p = parts(ui.F).map(x => x[0]); return `<form class="dlg" id="af"><h2 id="dt">${L('Email me new matches', 'Neue Treffer per E-Mail')}</h2><p>${esc(p.join(' · ') || L('All flats', 'Alle Wohnungen'))}</p>${field('a-name', 'Name', `value="${esc((p.slice(0, 2).join(', ') || L('All flats', 'Alle Wohnungen')).slice(0, 80))}" required maxlength="80"`)}<label class="f">${L('How often', 'Wie oft')}<select id="a-freq">${opt('now', L('Right away', 'Sofort'))}${opt('day', L('Once a day', 'Einmal täglich'))}</select></label><div class="acts"><button class="pri">${L('Save alert', 'Speichern')}</button><button type="button" data-a="close">${L('Cancel', 'Abbrechen')}</button></div></form>`; };
 
 // ---------- sign in ----------
+const foot = () => `<footer><span>Berlin Apartment Finder</span>${Object.keys(PAGES).map(k => `<a href="#${k}">${P(PAGES[k])}</a>`).join('')}</footer>`;
+const page = () => { const k = location.hash.slice(1); return Object.hasOwn(PAGES, k) ? k : null; };
+const langs = () => `<div id="lang" class="seg" role="group" aria-label="${L('Language', 'Sprache')}"><button data-a="lang" data-v="en" aria-pressed="${ui.lang === 'en'}">EN</button><button data-a="lang" data-v="de" aria-pressed="${ui.lang === 'de'}">DE</button></div>`;
 function login() {
   const mail = field('l-mail', L('Email', 'E-Mail'), 'type="email" required autocomplete="username"'), pw = fresh => field('l-pw', fresh ? L('New password, at least 10 characters', 'Neues Passwort, mindestens 10 Zeichen') : L('Password', 'Passwort'), `type="password" required ${fresh ? 'minlength="10" autocomplete="new-password"' : 'autocomplete="current-password"'}`);
   const link = (v, t) => `<button type="button" class="txt" data-a="screen" data-v="${v}" style="justify-self:start">${t}</button>`;
@@ -205,25 +222,26 @@ function login() {
     forgot: [L('Send me a link', 'Link senden'), mail, link('login', L('Back to sign in', 'Zurück zur Anmeldung'))],
     newpass: [L('Save password', 'Passwort speichern'), pw(true), ''],
   }[screen];
-  return `<div id="login"><div class="art">${sky()}</div><form id="lf"><h1>Berlin Apartment Finder</h1><p>${L('Private site. Accounts are by invitation.', 'Private Seite. Konten nur auf Einladung.')}</p>${note ? `<p id="msg" role="alert" class="${note.bad ? 'err' : ''}">${esc(note.text)}</p>` : ''}${S[1]}<button class="pri">${S[0]}</button>${S[2]}<button type="button" class="txt" data-a="lang" data-v="${L('de', 'en')}" style="justify-self:start">${L('Deutsch', 'English')}</button></form></div>`;
+  return `<div id="login"><div class="art">${sky()}</div><form id="lf"><h1>Berlin Apartment Finder</h1><p>${L('Private site. Accounts are by invitation.', 'Private Seite. Konten nur auf Einladung.')}</p>${note ? `<p id="msg" role="alert" class="${note.bad ? 'err' : ''}">${esc(note.text)}</p>` : ''}${S[1]}<button class="pri">${S[0]}</button>${S[2]}<button type="button" class="txt" data-a="lang" data-v="${L('de', 'en')}" style="justify-self:start">${L('Deutsch', 'English')}</button></form></div>${foot()}`;
 }
 function hero() {
   const n = D.flats.filter(f => !f.gone && hours(f) < 24).length, F = ui.F, q = (t, a, v, ph) => `<label class="f">${t}<input ${a} value="${esc(v)}" placeholder="${ph}"></label>`;
   return `<section id="hero">${sky()}<div class="w"><h1>${L('Find your next home in Berlin', 'Finde dein Zuhause in Berlin')}</h1><p>${L(`${n} new flats in the last 24 hours`, `${n} neue Wohnungen in den letzten 24 Stunden`)}</p></div></section>
-<div id="quick">${q(L('Warm rent up to', 'Warmmiete bis'), 'inputmode="decimal" data-r="warm" data-i="1"', F.r.warm?.[1] || '', '€')}${q(L('Rooms from', 'Zimmer ab'), 'inputmode="decimal" data-r="rooms" data-i="0"', F.r.rooms?.[0] || '', '2')}${q(L('Near', 'In der Nähe von'), 'list="places" data-s="near"', F.near, L('Postal code or place', 'PLZ oder Ort'))}${q(L('Within km', 'Umkreis in km'), 'inputmode="decimal" data-s="km"', F.km, '5')}<button class="pri" data-a="toRes">${L('Show flats', 'Wohnungen zeigen')}</button></div>`;
+<div id="quick">${q(L('Warm rent up to', 'Warmmiete bis'), 'inputmode="decimal" data-r="warm" data-i="1"', F.r.warm?.[1] || '', '€')}${q(L('Rooms from', 'Zimmer ab'), 'inputmode="decimal" data-r="rooms" data-i="0"', F.r.rooms?.[0] || '', '2')}${q(L('Near', 'In der Nähe von'), 'list="places" data-s="near"', F.near, L('Postal code or place', 'PLZ oder Ort'))}${q(L('Within km', 'Umkreis in km'), 'inputmode="decimal" data-s="km"', F.km, '5')}<button class="pri" data-a="toRes">${L('Show flats', 'Wohnungen zeigen')}</button>${wbsPick()}</div>`;
 }
 const badge = () => { const n = document.querySelector('nav [data-v=apps]'); n?.querySelector('.n')?.remove(); if (n && D.apps.length) n.insertAdjacentHTML('beforeend', `<span class="n">${D.apps.length}</span>`); };
 function draw() {
   document.documentElement.lang = ui.lang; remember();
+  if (page()) { $('app').innerHTML = `<header id="top"><div><a id="logo" href="#">${LOGO}<span>Berlin Apartment Finder</span></a>${langs()}</div></header><main class="doc"><p><a href="#">${L('Back', 'Zurück')}</a></p><h1>${P(PAGES[page()])}</h1>${legal(page(), L)}</main>${foot()}`; return; }
   if (screen === 'load') { $('app').innerHTML = `<p class="busy" role="status">${L('Loading flats', 'Wohnungen werden geladen')}</p>`; return; }
   if (screen !== 'in') { $('app').innerHTML = login(); return; }
   if (!V[ui.view]) ui.view = 'flats';
   const tabs = [['flats', 'Flats', 'Wohnungen', 'flats'], ['alerts', 'Alerts', 'Suchen', 'alerts'], ['apps', 'Applications', 'Bewerbungen', 'apps'], ['account', 'Account', 'Konto', 'settings']];
   $('app').innerHTML = `${demo ? `<div id="sample">${L('Demo: every flat, price and person is made up. Nothing is sent.', 'Demo: Alle Wohnungen, Preise und Personen sind erfunden. Es wird nichts versendet.')}</div>` : ''}
 <header id="top"><div><div id="logo">${LOGO}<span>Berlin Apartment Finder</span></div><nav aria-label="${L('Main', 'Hauptmenü')}">${tabs.map(t => `<button data-a="go" data-v="${t[0]}"${ui.view === t[0] ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="${ico[t[3]]}"/></svg><span>${L(t[1], t[2])}</span></button>`).join('')}</nav>
-<div id="lang" role="group" aria-label="${L('Language', 'Sprache')}"><button data-a="lang" data-v="en" aria-pressed="${ui.lang === 'en'}">EN</button><button data-a="lang" data-v="de" aria-pressed="${ui.lang === 'de'}">DE</button></div></div></header>${ui.view === 'flats' ? hero() : ''}<main>${V[ui.view]()}</main>`;
+${langs()}</div></header>${ui.view === 'flats' ? hero() : ''}<main>${V[ui.view]()}</main>${foot()}`;
   badge();
-  if (ui.view === 'flats') results();
+  if (ui.view === 'flats') results(); else $('app').querySelector('main').classList.add('narrow');
 }
 
 // ---------- actions ----------
@@ -234,10 +252,10 @@ function toast(text, back, ms = 6000) {
   timer = setTimeout(() => { $('toast').hidden = true; }, ms);
 }
 const dialog = html => { $('dlg').innerHTML = html; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; };
-const refresh = () => { const y = scrollY; if (screen === 'in' && ui.view === 'flats') { remember(); results(true); badge(); } else draw(); scrollTo(0, y); };
+const refresh = () => { const y = scrollY; if (page()) return; if (screen === 'in' && ui.view === 'flats') { remember(); results(true); badge(); } else draw(); scrollTo(0, y); };
 const closeFilters = () => { $('filters')?.classList.remove('open'); document.body.style.overflow = ''; };
-const sync = () => { for (const e of document.querySelectorAll('#quick input,#filters [data-r],#filters [data-s]')) if (e !== document.activeElement) { const d = e.dataset; e.value = d.s ? ui.F[d.s] : ui.F.r[d.r]?.[d.i] || ''; } };
-const refilter = () => { $('filters').innerHTML = filterPanel(); sync(); fitNext = true; selected = null; remember(); results(); };
+const sync = () => { for (const e of document.querySelectorAll('#quick input,#filters [data-r],#filters [data-s]')) if (e !== document.activeElement) { const d = e.dataset; e.value = d.s ? ui.F[d.s] : ui.F.r[d.r]?.[d.i] || ''; } for (const b of document.querySelectorAll('[data-a=wbs]')) b.setAttribute('aria-pressed', String(b.dataset.v === ui.F.wbs)); };
+const refilter = () => { $('filters').innerHTML = filterPanel(); sync(); fitNext = true; selected = []; remember(); results(); };
 async function enter() {
   screen = 'load'; draw(); await store.load(); screen = 'in'; ui.lang = D.me.lang ?? ui.lang; note = ''; fitNext = true; draw();
   const id = location.hash.match(/^#flat-(\d+)$/)?.[1]; if (id) { const f = flat(id); f ? dialog(detail(f)) : toast(L('This flat is no longer listed.', 'Diese Wohnung ist nicht mehr inseriert.')); history.replaceState(null, '', location.pathname + location.search); }
@@ -247,11 +265,15 @@ const A = {
   go(d) { closeFilters(); ui.view = d.v; fitNext = true; draw(); scrollTo(0, 0); },
   async lang(d) { ui.lang = d.v; if (screen === 'in') { D.me.lang = d.v; draw(); await store.saveProfile({ lang: d.v }); } else draw(); },
   screen(d) { screen = d.v; note = ''; draw(); },
-  mode(d) { ui.map = !!d.v; fitNext = true; selected = null; remember(); results(); }, unpick() { selected = null; results(true); },
+  mode(d) { ui.map = !!d.v; fitNext = true; selected = []; remember(); results(); }, unpick() { selected = []; results(true); },
   more() { shown += 60; results(true); }, toRes() { $('res').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
   reset() { ui.F = { ...blankFilter(), sort: ui.F.sort }; refilter(); },
   openf() { $('filters').classList.add('open'); document.body.style.overflow = 'hidden'; $('closef').focus(); }, closef() { closeFilters(); $('openf')?.focus(); },
   chip({ k, v }) { const F = ui.F; if (k === 'r') delete F.r[v]; else if (k === 'unk') F.unk = true; else if (Array.isArray(F[k])) F[k] = F[k].filter(x => String(x) !== v); else F[k] = typeof F[k] === 'boolean' ? false : ''; refilter(); },
+  wbs(d) { ui.F.wbs = d.v; refilter(); },
+  maps(d) { ui.maps = d.v; resetMap(); fitNext = true; draw(); },
+  async getSchufa() { const b = await store.getSchufa(), a = document.createElement('a'), ext = { 'application/pdf': 'pdf', 'image/png': 'png' }[b.type] ?? 'jpg'; a.href = URL.createObjectURL(b); a.download = 'SCHUFA.' + ext; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); },
+  async delSchufa() { const old = await store.getSchufa(); await store.delSchufa(); draw(); toast(L('File deleted.', 'Datei gelöscht.'), async () => { await store.setSchufa(old); draw(); }); },
   open(d) { dialog(detail(flat(d.id))); }, close() { $('dlg').close(); }, apply(d) { dialog(prepare(flat(d.id))); },
   async save(d) { const id = +d.id; await store.mark(id, 'saved', !D.saved.includes(id)); refresh(); },
   async hide(d) { const id = +d.id; $('dlg').close(); await store.mark(id, 'hidden', true); refresh(); toast(L('Flat hidden.', 'Wohnung ausgeblendet.'), async () => { await store.mark(id, 'hidden', false); refresh(); }); },
@@ -276,7 +298,7 @@ const forms = {
   async af() { await store.addAlert({ name: $('a-name').value.trim() || L('Alert', 'Suche'), filter: clone(ui.F), on: true, freq: $('a-freq').value }); $('dlg').close(); toast(L('Alert saved.', 'Suche gespeichert.')); },
   async pf(form) {
     const n = id => $(id).value === '' ? null : Math.round(+$(id).value), msg = $('p-msg').value.trim();
-    await store.saveProfile({ name: $('p-name').value.trim(), phone: $('p-phone').value.trim(), people: n('p-people'), income: n('p-income'), wbs: $('p-wbs').value, message: msg === TEMPLATE ? '' : msg, memberOf: [...form.querySelectorAll('[name=coop]:checked')].map(c => c.value) });
+    await store.saveProfile({ name: $('p-name').value.trim(), phone: $('p-phone').value.trim(), people: n('p-people'), income: n('p-income'), wbs: $('p-wbs').value, schufaDate: $('p-schufa').value || null, message: msg === TEMPLATE ? '' : msg, memberOf: [...form.querySelectorAll('[name=coop]:checked')].map(c => c.value) });
     toast(L('Saved.', 'Gespeichert.'));
   },
   async cf(form) { await store.password($('c-pw').value); form.reset(); toast(L('Password changed.', 'Passwort geändert.')); },
@@ -308,10 +330,20 @@ addEventListener('input', e => {
 });
 addEventListener('change', e => {
   const t = e.target, d = t.dataset, v = t.type === 'checkbox' ? t.checked : t.value;
+  if (t.id === 'p-schufa') $('sf').innerHTML = schufaNote(v);
+  if (t.id === 'schufa' && t.files[0]) {
+    const f = t.files[0];
+    if (!/^(application\/pdf|image\/(jpeg|png))$/.test(f.type) || f.size > 10485760) { t.value = ''; return toast(L('Please choose a PDF, JPG or PNG of up to 10 MB.', 'Bitte ein PDF, JPG oder PNG bis 10 MB wählen.')); }
+    guard(async () => { toast(L('Uploading', 'Wird hochgeladen'), null, 60000); await store.setSchufa(f); draw(); toast(L('File saved.', 'Datei gespeichert.')); });
+  }
   if (d.al) guard(() => store.setAlert(+d.id, { [d.al]: v }));
   if (d.ap) guard(async () => { await store.setApp(+d.id, { [d.ap]: d.ap === 'st' ? +v : v }); if (d.ap === 'st') draw(); });
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('filters')?.classList.contains('open')) A.closef(); });
+
+// A photo that is gone or refused makes room for the next one, or for the drawing.
+addEventListener('error', e => { const id = e.target.dataset?.pic; if (!id) return; const f = flat(id), u = e.target.src, fig = e.target.closest('figure'); if (!f) return; f.photos = f.photos.filter(p => new URL(p.u, location.href).href !== u); if (fig && f.photos.length) fig.remove(); else if (fig) fig.closest('.gal').outerHTML = drawing(f, 150); else e.target.outerHTML = pic(f, e.target.closest('.thumb') ? 150 : undefined); }, true);
+addEventListener('hashchange', () => { $('dlg').close(); if (location.hash === '' || page()) { fitNext = true; draw(); scrollTo(0, 0); } });
 
 $('places').innerHTML = Object.keys(PLACES).map(p => `<option value="${p}">`).join('');
 draw();

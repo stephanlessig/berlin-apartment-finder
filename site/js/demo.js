@@ -1,4 +1,5 @@
 // Sample data for trying the site without a database (add ?demo to the address). None of these flats exist.
+import { PLZ } from './places.js';
 const RAW=[
 ['WG „Bremer Höhe“','coop','10439',6,2,58,452,118,64,3,5,1904,46,'balcony cellar bath','',1550,2,'one',112],
 ['GESOBAU','state','13347',4,3,74,612,161,88,2,5,1928,31,'balcony cellar lift','140 160',0,3,'one',98],
@@ -30,14 +31,18 @@ const now = Date.now(), day = 864e5;
 const landlords = [], flats = RAW.map(([who, type, plz, d, rooms, size, cold, nk, heat, floor, floors, year, free, f, w, shares, ago, , energy], i) => {
   const landlord = IDS[who] ?? who.toLowerCase();
   if (!landlords.some(l => l.id === landlord)) landlords.push({ id: landlord, name: who, type });
-  return { id: i + 1, url: 'https://example.org/', landlord, who, type, limit: null, plz, d, rooms, size, cold, nk, heat, warm: cold == null ? null : cold + nk + heat, sqm: cold == null ? null : cold / size, floor, floors, year, energy, shares: shares || null, free: free == null ? null : new Date(now + free * day).toISOString().slice(0, 10), feat: f.split(' ').filter(Boolean), wbsNeeded: !!w, wbs: w ? w.split(' ') : [], street: i % 3 ? `Musterstraße ${i + 1}` : null, locality: null, deposit: cold == null ? null : cold * 3, ecl: [null, 'B', 'D', 'C'][i % 4], minAge: i === 7 ? 60 : null, det: { energy_source: 'Fernwärme', certificate: 'verbrauch', kind: 'Etagenwohnung' }, tags: ['Fahrstuhl', 'Handtuchheizkörper'], seen: now - ago * 36e5 };
+  return { id: i + 1, url: 'https://example.org/', landlord, who, type, limit: null, plz, d, rooms, size, cold, nk, heat, warm: cold == null ? null : cold + nk + heat, sqm: cold == null ? null : cold / size, floor, floors, year, energy, shares: shares || null, free: free == null ? null : new Date(now + free * day).toISOString().slice(0, 10), feat: f.split(' ').filter(Boolean), wbsNeeded: !!w, wbs: w ? w.split(' ') : [], street: i % 3 ? `Musterstraße ${i + 1}` : null, locality: null, deposit: cold == null ? null : cold * 3, ecl: [null, 'B', 'D', 'C'][i % 4], minAge: i === 7 ? 60 : null, det: { energy_source: 'Fernwärme', certificate: 'verbrauch', kind: 'Etagenwohnung' }, tags: ['Fahrstuhl', 'Handtuchheizkörper'], seen: now - ago * 36e5,
+    head: 'Musterwohnung', text: i % 2 ? null : 'Helle Musterwohnung in ruhiger Lage.\nDiese Beschreibung ist erfunden.', photos: i % 3 ? [] : [{ u: 'icon.svg', t: 'Muster' }, { u: 'missing.jpg' }], at: i % 3 ? [PLZ[plz][0] + .004, PLZ[plz][1] - .006] : null, membersOnly: i === 6, watch: false };
 });
+
+landlords.push({ id: 'muster', name: 'Mustergenossenschaft', type: 'coop' });
+flats.push({ ...flats[0], id: 99, landlord: 'muster', who: 'Mustergenossenschaft', plz: null, d: null, rooms: null, size: null, cold: null, nk: null, heat: null, warm: null, sqm: null, floor: null, floors: null, year: null, energy: null, shares: null, free: null, feat: [], street: null, deposit: null, ecl: null, det: { watch: '1' }, tags: [], head: null, text: null, photos: [], at: null, watch: true });
 
 /** Same functions as the real store, but only in memory. */
 export function demoStore() {
   const d = {
     demo: true, flats, landlords, people: null, checks: null,
-    me: { email: 'alex@example.org', lang: 'en', name: 'Alex Sample', phone: '030 555 0147', people: 2, income: 3100, wbs: '', message: '', memberOf: ['bremer-hoehe'], owner: false },
+    me: { email: 'alex@example.org', lang: 'en', name: 'Alex Sample', phone: '030 555 0147', people: 2, income: 3100, wbs: '', message: '', memberOf: ['bremer-hoehe'], schufaDate: null, schufaFile: null, owner: false },
     alerts: [{ id: 1, name: '2+ rooms near Prenzlauer Berg', filter: { r: { warm: ['', '900'], rooms: ['2', ''] }, near: '10439', km: '8' }, on: true, freq: 'now' }],
     apps: [{ id: 7, st: 1, at: now - 3 * day, note: '' }], saved: [3], hidden: [],
   };
@@ -45,6 +50,7 @@ export function demoStore() {
   return {
     data: d, async start() { return true; }, async load() {}, async signOut() {}, async claimMap() { return false; },
     async saveProfile(p) { Object.assign(d.me, p); },
+    async setSchufa(file) { d.me.schufaFile = { path: file.name, at: Date.now(), size: file.size, file }; }, async getSchufa() { return d.me.schufaFile.file; }, async delSchufa() { d.me.schufaFile = null; },
     async addAlert(a) { d.alerts.unshift({ ...a, id: ++n }); }, async setAlert(id, p) { Object.assign(d.alerts.find(a => a.id === id), p); }, async delAlert(id) { d.alerts = d.alerts.filter(a => a.id !== id); },
     async addApp(id) { d.apps.unshift({ id, st: 0, at: Date.now(), note: '' }); }, async setApp(id, p) { Object.assign(d.apps.find(a => a.id === id), p); }, async delApp(id) { d.apps = d.apps.filter(a => a.id !== id); },
     async mark(id, kind, on) { d[kind] = d[kind].filter(x => x !== id); if (on) d[kind].push(id); },

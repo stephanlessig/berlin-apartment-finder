@@ -24,6 +24,7 @@ export function toFlat(row, landlord) {
     floor: n('floor'), floors: n('floors'), year: n('year'), energy: n('energy'), shares: n('shares'), free: row.free_from, feat: row.features ?? [],
     street: row.street ?? null, locality: row.locality ?? null, deposit: n('deposit'), ecl: row.energy_class ?? null, minAge: n('min_age'), det: row.details ?? {}, tags: row.tags ?? [],
     wbsNeeded: row.wbs_needed, wbs: row.wbs ?? [], seen: Date.parse(row.first_seen),
+    head: row.title ?? null, text: row.description ?? null, photos: row.photos ?? [], at: row.lat == null ? null : [row.lat, row.lng], membersOnly: !!row.members_only, watch: !!row.details?.watch,
   };
 }
 
@@ -38,7 +39,7 @@ export function km(a, b) {
   const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
 }
-export const distance = (f, p) => f.plz && PLZ[f.plz] && p ? km(PLZ[f.plz], p) : null;
+export const distance = (f, p) => { const at = f.at ?? PLZ[f.plz]; return at && p ? km(at, p) : null; };
 
 /** Does this person's WBS cover the flat? null = the landlord does not say which level is needed. */
 export function wbsFits(f, wbs) {
@@ -53,7 +54,7 @@ export function matches(f, F, me = {}, now = Date.now()) {
   F = { ...blankFilter(), ...F };
   const missing = F.unk; // flats that leave out a detail stay in, unless the person says otherwise
   if (F.q) {
-    const text = [f.who, f.plz, f.street, f.locality, DISTRICTS[f.d], ...f.tags, ...f.feat.flatMap(k => FEATURES[k] ?? [])].join(' ').toLowerCase();
+    const text = [f.who, f.head, f.plz, f.street, f.locality, DISTRICTS[f.d], ...f.tags, ...f.feat.flatMap(k => FEATURES[k] ?? [])].join(' ').toLowerCase();
     if (!text.includes(F.q.trim().toLowerCase())) return false;
   }
   if (F.type.length && !F.type.includes(f.type)) return false;

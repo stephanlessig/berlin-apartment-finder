@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 /** One email with all new flats for one person. */
 export function alertMail(person, flats, site) {
   const de = person.lang === 'de', L = (e, g) => de ? g : e, n = (v, x = 2) => v == null ? '?' : v.toLocaleString(de ? 'de-DE' : 'en-GB', { maximumFractionDigits: x });
-  const line = f => `${n(f.rooms, 1)} ${L(f.rooms === 1 ? 'room' : 'rooms', 'Zimmer')}, ${n(f.size)} m², ${n(f.warm)} € warm, ${f.plz ?? ''} ${DISTRICTS[f.d] ?? 'Berlin'}`.replace(/ +/g, ' ');
+  const line = f => f.watch ? L('Possible new offers, please check the page', 'Mögliche neue Angebote, bitte Seite prüfen') : `${n(f.rooms, 1)} ${L(f.rooms === 1 ? 'room' : 'rooms', 'Zimmer')}, ${n(f.size)} m², ${n(f.warm)} € warm, ${f.plz ?? ''} ${DISTRICTS[f.d] ?? 'Berlin'}`.replace(/ +/g, ' ');
   const subject = flats.length === 1 ? L('New flat: ', 'Neue Wohnung: ') + line(flats[0]) : L(`${flats.length} new flats for you`, `${flats.length} neue Wohnungen für dich`);
   const items = flats.map(f => ({ f, line: line(f), wbs: f.wbsNeeded ? `WBS ${f.wbs.join(' / ')}`.trim() + L(' needed', ' nötig') : '', link: `${site}#flat-${f.id}` }));
   const foot = L('You get this email because of your alerts. Change them under Alerts on the site.', 'Du erhältst diese E-Mail wegen deiner Suchen. Ändern kannst du sie auf der Seite unter „Suchen“.');
