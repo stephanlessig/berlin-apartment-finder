@@ -55,17 +55,34 @@ test('Gewobag list and detail page', () => {
   assert.deepEqual([list[1].plz, list[1].rooms, list[1].warm, list[1].district, list[1].free_from, list[1].wbs_needed, list[1].features], ['10825', 3, 1250.04, 10, '2027-01-05', false, ['bath']]);
   assert.deepEqual([list[2].wbs, list[2].wbs_needed], [[], true]);
   assert.deepEqual(G.nextPages(html, base), ['https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/page/2/?objekttyp%5B0%5D=wohnung&sort-by=recent']);
-  assert.deepEqual(G.detail(read('fixtures/gewobag-detail.html'), '2027-01-05'), { cold: 871.24, warm: 1250.04, service: 189.4, heating: 189.4, floor: 7, year: 2026, energy: 63.8, wbs: ['160', '180', '220'], wbs_needed: true, features: ['balcony', 'lift'] });
+  assert.deepEqual(G.detail(read('fixtures/gewobag-detail.html'), '2027-01-05'), { cold: 871.24, warm: 1250.04, service: 189.4, heating: 189.4, floor: 7, year: 2026, energy: 63.8, wbs: ['160', '180', '220'], wbs_needed: true, street: 'Beispielstraße 2', locality: 'Schöneberg', deposit: 2613.72, energy_class: 'B', min_age: 60,
+    details: { kind: 'Neubau', certificate: 'bedarf', energy_source: 'Fernwärme' }, tags: ['Balkon/Terasse', 'Fahrstuhl', 'kein barrierearmer Zugang bis zum Mietobjekt (ab 4 Stufen)', 'Haustiere erlaubt'], features: ['balcony', 'lift', 'pets'] });
 });
 test('Grand City list and detail page', () => {
   const G = ADAPTERS.grandcity, list = G.list(read('fixtures/grandcity-list.html'), 'https://www.grandcityproperty.de/mieten/wohnungssuche/wohnung-berlin');
   assert.deepEqual(list, [{ ext_id: '1000_00001_001_0001', url: 'https://www.grandcityproperty.de/mieten/wohnungssuche/berlin/musterweg-1/1000_00001_001_0001', plz: '13507', cold: 951.15, size: 37, rooms: 2, features: ['lift'] }], 'only Berlin');
-  assert.deepEqual(G.detail(read('fixtures/grandcity-detail.html'), '2027-01-05'), { cold: 951.15, service: 115.63, heating: 58.93, warm: 1125.71, free_from: '2027-01-05', floor: 3, year: 2017, energy: 59.9, features: ['lift', 'kitchen', 'shower', 'cellar'] });
+  assert.deepEqual(G.detail(read('fixtures/grandcity-detail.html'), '2027-01-05'), { cold: 951.15, service: 115.63, heating: 58.93, warm: 1125.71, free_from: '2027-01-05', floor: 3, year: 2017, energy: 59.9, street: 'Musterweg 1', deposit: 2853.45,
+    details: { condition: 'Gepflegt', certificate: 'bedarf', energy_source: 'Fernwärme', object_no: '1000/00001/001/0001' }, tags: ['EBK', 'Aufzug', 'Dusche', 'Keller', 'Tageslichtbad'], features: ['lift', 'kitchen', 'shower', 'cellar', 'bathwin'] });
 });
 test('WBG Friedrichshain list and detail page', () => {
   const W = ADAPTERS.wgf;
   assert.deepEqual(W.list(read('fixtures/wgf-list.html'), 'https://wgf.berlin/services/wohnung-finden/'), [{ ext_id: 'muster-1', url: 'https://wgf.berlin/wohnungsinserat/muster-1/', plz: '10249', features: [], rooms: 1, size: 40, cold: 623, district: 1 }]);
-  assert.deepEqual(W.detail(read('fixtures/wgf-detail.html'), '2027-01-05'), { cold: 623, service: 98, heating: 67.89, warm: 788, shares: 930, free_from: '2027-02-01', floors: 7, floor: 4, year: 2023, features: ['lift', 'balcony', 'shower'] });
+  assert.deepEqual(W.detail(read('fixtures/wgf-detail.html'), '2027-01-05'), { cold: 623, service: 98, heating: 67.89, warm: 788, shares: 930, free_from: '2027-02-01', floors: 7, floor: 4, year: 2023, features: ['lift', 'balcony', 'shower'], street: 'Musterstraße 1', details: { floor_cover: 'Vinyl', entry_fee: '100' }, tags: [] });
+});
+test('Deutsche Wohnen sitemap and flat page', () => {
+  const D = ADAPTERS.deuwo, xml = read('fixtures/deuwo-sitemap.xml'), page = read('fixtures/deuwo-detail.html');
+  assert.deepEqual(D.list(xml), [{ ext_id: '89-1000000001', url: 'https://www.deutsche-wohnen.com/mieten/mietangebote/muster-89-1000000001', features: [] }]);
+  assert.ok(D.hasList(xml)); assert.deepEqual(D.list('<urlset>\n</urlset>'), []);
+  assert.deepEqual(D.detail(page, '2027-01-05'), { plz: '10315', locality: 'Friedrichsfelde', district: 2, street: 'Musterstr. 23', rooms: 3, size: 59.19, cold: 702.59, warm: 925.59, service: 153, heating: 70, deposit: 2107.77, free_from: '2027-01-23', floor: 3, year: 1959, energy: 120, energy_class: 'D', wbs: [], wbs_needed: false,
+    details: { kind: 'Etagenwohnung', heating_type: 'Zentral', energy_source: 'Gas', certificate: 'bedarf', object_no: '89-1000000001' }, tags: ['Balkon', 'Bad mit Fenster', 'Mieterkeller', 'Badewanne eingemauert'], features: ['balcony', 'bath', 'cellar', 'bathwin'] });
+  assert.equal(D.detail(page.replace('10315&#x20;Berlin', '01067&#x20;Dresden'), '2027-01-05'), null);
+  assert.throws(() => D.detail('<html></html>', '2027-01-05'));
+});
+test('energy class, deposit and minimum age', () => {
+  assert.ok(matches(flat({ energy_class: 'B' }), F({ ecl: 'C' }))); assert.ok(!matches(flat({ energy_class: 'D' }), F({ ecl: 'C' })));
+  assert.ok(matches(flat(), F({ ecl: 'C' }))); assert.ok(!matches(flat(), F({ ecl: 'C', unk: false })));
+  assert.ok(!matches(flat({ deposit: '2000' }), F({ r: { deposit: ['', '1500'] } })));
+  assert.ok(!matches(flat({ min_age: 60 }), F({ noAge: true }))); assert.ok(matches(flat(), F({ noAge: true })));
 });
 test('robots.txt', () => {
   const t = 'User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow: /typo3/\nDisallow: /*.json$\nAllow: /typo3/ok';

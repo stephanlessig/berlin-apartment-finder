@@ -7,10 +7,12 @@ export const FEATURES = {
   balcony: ['Balcony or terrace', 'Balkon oder Terrasse'], lift: ['Lift', 'Aufzug'], kitchen: ['Fitted kitchen', 'Einbauküche'],
   step: ['Step-free access', 'Stufenloser Zugang'], bath: ['Bathtub', 'Badewanne'], shower: ['Shower', 'Dusche'], garden: ['Garden', 'Garten'],
   cellar: ['Cellar', 'Keller'], parking: ['Parking space', 'Stellplatz'], guest: ['Guest toilet', 'Gäste-WC'],
+  underfloor: ['Underfloor heating', 'Fußbodenheizung'], access: ['Low-barrier flat', 'Barrierearm'], pets: ['Pets allowed', 'Haustiere erlaubt'], bathwin: ['Bathroom with window', 'Bad mit Fenster'],
 };
-export const RANGES = ['warm', 'cold', 'sqm', 'size', 'rooms', 'floor', 'year', 'energy', 'shares'];
+export const RANGES = ['warm', 'cold', 'sqm', 'size', 'rooms', 'floor', 'year', 'energy', 'deposit', 'shares'];
+export const CLASSES = ['A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
-export const blankFilter = () => ({ q: '', type: [], who: '', r: {}, d: [], plz: '', near: '', km: '', feat: [], wbs: '', from: '', to: '', age: '', mem: false, hideA: false, unk: true, sort: 'new' });
+export const blankFilter = () => ({ q: '', type: [], who: '', r: {}, d: [], plz: '', near: '', km: '', feat: [], wbs: '', ecl: '', noAge: false, from: '', to: '', age: '', mem: false, hideA: false, unk: true, sort: 'new' });
 export const num = s => { if (s === '' || s == null) return null; const n = parseFloat(String(s).replace(',', '.')); return Number.isNaN(n) ? null : n; };
 
 /** Database row and its landlord, in the short form the rest of the code uses. */
@@ -20,6 +22,7 @@ export function toFlat(row, landlord) {
     id: row.id, url: row.url, landlord: row.landlord_id, who: landlord?.name ?? row.landlord_id, type: landlord?.type ?? 'priv', limit: landlord?.message_limit ?? null,
     plz: row.plz, d: row.district, rooms: n('rooms'), size: n('size'), cold: n('cold'), nk: n('service'), heat: n('heating'), warm: n('warm'), sqm: n('sqm'),
     floor: n('floor'), floors: n('floors'), year: n('year'), energy: n('energy'), shares: n('shares'), free: row.free_from, feat: row.features ?? [],
+    street: row.street ?? null, locality: row.locality ?? null, deposit: n('deposit'), ecl: row.energy_class ?? null, minAge: n('min_age'), det: row.details ?? {}, tags: row.tags ?? [],
     wbsNeeded: row.wbs_needed, wbs: row.wbs ?? [], seen: Date.parse(row.first_seen),
   };
 }
@@ -50,7 +53,7 @@ export function matches(f, F, me = {}, now = Date.now()) {
   F = { ...blankFilter(), ...F };
   const missing = F.unk; // flats that leave out a detail stay in, unless the person says otherwise
   if (F.q) {
-    const text = [f.who, f.plz, DISTRICTS[f.d], ...f.feat.flatMap(k => FEATURES[k] ?? [])].join(' ').toLowerCase();
+    const text = [f.who, f.plz, f.street, f.locality, DISTRICTS[f.d], ...f.tags, ...f.feat.flatMap(k => FEATURES[k] ?? [])].join(' ').toLowerCase();
     if (!text.includes(F.q.trim().toLowerCase())) return false;
   }
   if (F.type.length && !F.type.includes(f.type)) return false;
@@ -68,6 +71,8 @@ export function matches(f, F, me = {}, now = Date.now()) {
   const p = locate(F.near), max = num(F.km);
   if (p && max != null) { const x = distance(f, p); if (x == null ? !missing : x > max) return false; }
   if (!F.feat.every(k => f.feat.includes(k))) return false;
+  if (F.ecl && (f.ecl ? CLASSES.indexOf(f.ecl) > CLASSES.indexOf(F.ecl) : !missing)) return false;
+  if (F.noAge && f.minAge) return false;
   if (F.wbs === 'no' && f.wbsNeeded || F.wbs === 'only' && !f.wbsNeeded || F.wbs === 'mine' && wbsFits(f, me.wbs) === false) return false;
   if (F.from || F.to) {
     if (!f.free) { if (!missing) return false; } else if (F.from && f.free < F.from || F.to && f.free > F.to) return false;

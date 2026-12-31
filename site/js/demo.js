@@ -30,7 +30,7 @@ const now = Date.now(), day = 864e5;
 const landlords = [], flats = RAW.map(([who, type, plz, d, rooms, size, cold, nk, heat, floor, floors, year, free, f, w, shares, ago, , energy], i) => {
   const landlord = IDS[who] ?? who.toLowerCase();
   if (!landlords.some(l => l.id === landlord)) landlords.push({ id: landlord, name: who, type });
-  return { id: i + 1, url: 'https://example.org/', landlord, who, type, limit: null, plz, d, rooms, size, cold, nk, heat, warm: cold == null ? null : cold + nk + heat, sqm: cold == null ? null : cold / size, floor, floors, year, energy, shares: shares || null, free: free == null ? null : new Date(now + free * day).toISOString().slice(0, 10), feat: f.split(' ').filter(Boolean), wbsNeeded: !!w, wbs: w ? w.split(' ') : [], seen: now - ago * 36e5 };
+  return { id: i + 1, url: 'https://example.org/', landlord, who, type, limit: null, plz, d, rooms, size, cold, nk, heat, warm: cold == null ? null : cold + nk + heat, sqm: cold == null ? null : cold / size, floor, floors, year, energy, shares: shares || null, free: free == null ? null : new Date(now + free * day).toISOString().slice(0, 10), feat: f.split(' ').filter(Boolean), wbsNeeded: !!w, wbs: w ? w.split(' ') : [], street: i % 3 ? `Musterstraße ${i + 1}` : null, locality: null, deposit: cold == null ? null : cold * 3, ecl: [null, 'B', 'D', 'C'][i % 4], minAge: i === 7 ? 60 : null, det: { energy_source: 'Fernwärme', certificate: 'verbrauch', kind: 'Etagenwohnung' }, tags: ['Fahrstuhl', 'Handtuchheizkörper'], seen: now - ago * 36e5 };
 });
 
 /** Same functions as the real store, but only in memory. */

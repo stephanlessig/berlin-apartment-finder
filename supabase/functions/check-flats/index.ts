@@ -37,21 +37,29 @@ serve(async () => {
     }
     const complete = queue.length === 0;
     log.found = seen.size;
-    const known = await ok(d.from('flats').select('id, ext_id, plz').eq('landlord_id', due.id).is('gone_at', null)) as any[];
+    const known = await ok(d.from('flats').select('id, ext_id, details_at').eq('landlord_id', due.id).is('gone_at', null)) as any[];
     // Small landlords may really have no flat. Then their page must still look as expected.
     if (!seen.size && !hasList) throw new Error('found no flats; the page may have changed');
     const old = new Map(known.map(k => [k.ext_id, k]));
 
-    // The detail page is read once for each new flat. What does not fit in this run waits for the next one.
-    const now = new Date().toISOString(), fresh = [...seen.values()].filter(f => !old.has(f.ext_id));
-    for (const f of fresh) {
+    // The detail page is read for each new flat first, then again once a week. What does not fit in this run waits for the next one.
+    const now = new Date().toISOString(), week = Date.now() - 7 * 864e5, age = (f: any) => { const k = old.get(f.ext_id); return !k ? -1 : k.details_at ? Date.parse(k.details_at) : 0; };
+    const skip = new Set<string>((due.skip ?? []).filter((x: string) => seen.has(x)));
+    const todo = [...seen.values()].filter(f => !skip.has(f.ext_id) && age(f) < week).sort((a, b) => age(a) - age(b));
+    let read = 0, failed = '';
+    for (const f of todo) {
       if (Date.now() - start > 120000) break;
-      try { const more = A.detail(await get(f.url), today); Object.assign(f, more, { features: [...new Set([...f.features, ...more.features])] }); }
-      catch { continue; }
-      await ok(d.from('flats').upsert({ ...f, landlord_id: due.id, last_seen: now, gone_at: null }, { onConflict: 'landlord_id,ext_id' }).select('id'));
-      log.added++;
-      await wait(1000);
+      await wait(read || failed ? 1000 : 0);
+      try {
+        const more = A.detail(await get(f.url), today); read++;
+        if (!more) { skip.add(f.ext_id); continue; }
+        Object.assign(f, more, { features: [...new Set([...f.features, ...more.features])] });
+      } catch (e) { failed = String((e as Error).message ?? e); continue; }
+      await ok(d.from('flats').upsert({ ...f, landlord_id: due.id, last_seen: now, gone_at: null, details_at: now }, { onConflict: 'landlord_id,ext_id' }).select('id'));
+      if (!old.has(f.ext_id)) log.added++;
     }
+    if (skip.size || due.skip?.length) await ok(d.from('landlords').update({ skip: [...skip] }).eq('id', due.id).select('id'));
+    if (!read && failed && todo.length > 2) log.error = 'no flat page could be read: ' + failed.slice(0, 200);
     const again = known.filter(k => seen.has(k.ext_id)).map(k => k.id);
     if (again.length) await ok(d.from('flats').update({ last_seen: now }).in('id', again).select('id'));
     // "Gone" only after a full look at every page.

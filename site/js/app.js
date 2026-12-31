@@ -1,6 +1,6 @@
 import { config } from './config.js';
 import { PLACES } from './places.js';
-import { DISTRICTS, FEATURES, blankFilter, distance, isMember, locate, matches, num as toNum, sorted, wbsFits } from './match.js';
+import { CLASSES, DISTRICTS, FEATURES, blankFilter, distance, isMember, locate, matches, num as toNum, sorted, wbsFits } from './match.js';
 import { house, sky, ic, ico } from './draw.js';
 import { letter, TEMPLATE } from './letter.js';
 import { groups } from './maps-groups.js';
@@ -25,6 +25,8 @@ const L = (en, de) => ui.lang === 'de' ? de : en, P = a => L(a[0], a[1]);
 const loc = () => ui.lang === 'de' ? 'de-DE' : 'en-GB';
 const num = (n, d = 0) => n == null ? L('not stated', 'keine Angabe') : n.toLocaleString(loc(), { maximumFractionDigits: d });
 const eur = (n, d = 0) => n == null ? L('Rent not stated', 'Miete nicht angegeben') : ui.lang === 'de' ? num(n, d) + ' €' : '€' + num(n, d);
+// Labels already covered by a feature above.
+const SAME = /^(?:balkon|terrasse|loggia|fahrstuhl|aufzug|lift|ebk|einbauküche|keller|mieterkeller|dusche|badewanne|badewanne eingemauert|garten|gäste-?wc|haustiere erlaubt|barrierearme wohnungsgestaltung|fußbodenheizung|tageslichtbad|bad mit fenster|balkon\/terr?asse)$/i;
 const day = d => d ? new Date(typeof d === 'string' ? d + 'T12:00' : d).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }) : L('not stated', 'keine Angabe');
 const hours = f => Math.max(0, Math.round((Date.now() - f.seen) / 36e5));
 const ago = h => h < 24 ? L(`${h} h ago`, `vor ${h} Std.`) : L(`${Math.round(h / 24)} d ago`, `vor ${Math.round(h / 24)} T.`);
@@ -33,7 +35,11 @@ const floorT = f => f.floor == null ? L('Floor not stated', 'Etage unbekannt') :
 const title = f => `${roomsT(f.rooms)} in ${DISTRICTS[f.d] ?? 'Berlin'}`;
 const TYPES = { coop: ['Cooperative', 'Genossenschaft'], state: ['State-owned', 'Landeseigen'], priv: ['For-profit company', 'Privates Unternehmen'] };
 const STATUS = [['Applied', 'Beworben'], ['Viewing', 'Besichtigung'], ['Offer', 'Zusage'], ['Rejected', 'Absage'], ['Withdrawn', 'Zurückgezogen'], ['Your confirmation needed', 'Deine Bestätigung nötig']];
-const RANGE = [['warm', 'Warm rent', 'Warmmiete', '€'], ['cold', 'Cold rent', 'Kaltmiete', '€'], ['sqm', 'Cold rent per m²', 'Kaltmiete pro m²', '€'], ['size', 'Size', 'Größe', 'm²'], ['rooms', 'Rooms', 'Zimmer', ''], ['floor', 'Floor (0 = ground)', 'Etage (0 = Erdgeschoss)', ''], ['year', 'Year built', 'Baujahr', ''], ['energy', 'Energy use per year', 'Energieverbrauch pro Jahr', 'kWh/m²'], ['shares', 'Cooperative shares', 'Genossenschaftsanteile', '€']];
+const RANGE = [['warm', 'Warm rent', 'Warmmiete', '€'], ['cold', 'Cold rent', 'Kaltmiete', '€'], ['sqm', 'Cold rent per m²', 'Kaltmiete pro m²', '€'], ['size', 'Size', 'Größe', 'm²'], ['rooms', 'Rooms', 'Zimmer', ''], ['floor', 'Floor (0 = ground)', 'Etage (0 = Erdgeschoss)', ''], ['year', 'Year built', 'Baujahr', ''], ['energy', 'Energy use per year', 'Energieverbrauch pro Jahr', 'kWh/m²'], ['deposit', 'Deposit', 'Kaution', '€'], ['shares', 'Cooperative shares', 'Genossenschaftsanteile', '€']];
+const DET = { kind: ['Type', 'Art'], condition: ['Condition', 'Zustand'], heating_type: ['Heating type', 'Heizungsart'], energy_source: ['Energy source', 'Energieträger'], certificate: ['Energy certificate', 'Energieausweis'], floor_cover: ['Flooring', 'Bodenbelag'], entry_fee: ['One-off joining fee', 'Einmaliges Eintrittsgeld'], object_no: ['Listing number', 'Objektnummer'] };
+// German words the landlords use, for the English view. Anything not listed stays in German.
+const WORDS = { neubau: 'New building', altbau: 'Old building', etagenwohnung: 'Flat in an apartment building', erdgeschosswohnung: 'Ground-floor flat', dachgeschoss: 'Top-floor flat', dachgeschosswohnung: 'Top-floor flat', maisonette: 'Maisonette', gepflegt: 'Well kept', neuwertig: 'Like new', modernisiert: 'Modernised', saniert: 'Renovated', renoviert: 'Renovated', erstbezug: 'First occupancy', 'fernwärme': 'District heating', gas: 'Gas', 'öl': 'Oil', strom: 'Electricity', 'strom, fernwärme': 'Electricity, district heating', zentral: 'Central', zentralheizung: 'Central heating', etagenheizung: 'Heating per flat', bedarf: 'Based on calculated demand', verbrauch: 'Based on past use', laminat: 'Laminate', parkett: 'Parquet', dielen: 'Floorboards', pvc: 'PVC', fliesen: 'Tiles', vinyl: 'Vinyl', venyl: 'Vinyl', 'fernheizung/zentralheizung': 'District or central heating', 'fern-/zentralwarmwasserversorgung': 'Central hot water', 'handtuchheizkörper': 'Towel radiator', breitbandkabelanschluss: 'Cable connection', 'warmwasserversorgung dezentral - durchlauferhitzer': 'Hot water from an electric heater in the flat', 'kein barrierearmer zugang bis zum mietobjekt (ab 4 stufen)': 'Four or more steps to the flat', gegensprechanlage: 'Intercom', isolierverglasung: 'Double glazing', 'spüle': 'Sink', 'e-herd': 'Electric cooker', tapeziert: 'Wallpapered', mehrfamilienhaus: 'Apartment building' };
+const W = s => ui.lang === 'de' ? ({ bedarf: 'Bedarfsausweis', verbrauch: 'Verbrauchsausweis' }[s] ?? s) : WORDS[s.toLowerCase()] ?? s;
 const WBS = { no: ['No WBS needed', 'Ohne WBS'], mine: ['Fits my WBS', 'Passt zu meinem WBS'], only: ['Only flats needing a WBS', 'Nur mit WBS'] };
 const AGE = { 24: ['Last 24 hours', 'Letzte 24 Stunden'], 72: ['Last 3 days', 'Letzte 3 Tage'], 168: ['Last 7 days', 'Letzte 7 Tage'] };
 
@@ -57,6 +63,8 @@ function parts(F) {
   if (F.to) add(L('Free by ', 'Frei bis ') + day(F.to), 'to');
   F.feat.forEach(f => add(P(FEATURES[f]), 'feat', f));
   if (F.wbs) add(P(WBS[F.wbs]), 'wbs');
+  if (F.ecl) add(L(`Energy class ${F.ecl} or better`, `Energieklasse ${F.ecl} oder besser`), 'ecl');
+  if (F.noAge) add(L('No minimum age', 'Ohne Mindestalter'), 'noAge');
   if (F.age) add(P(AGE[F.age]), 'age');
   if (F.mem) add(L('Only my cooperatives', 'Nur meine Genossenschaften'), 'mem');
   if (F.hideA) add(L('Not yet applied', 'Noch nicht beworben'), 'hideA');
@@ -76,27 +84,28 @@ function filterPanel() {
   const part = (i, t, b) => `<details data-d="${i}"${openGroups.includes(i) ? ' open' : ''}><summary>${t}</summary><div class="in">${b}</div></details>`;
   return `<div class="fh"><h2>${L('Filters', 'Filter')}</h2><span><button class="txt" data-a="reset">${L('Clear all', 'Alle löschen')}</button> <button id="closef" data-a="closef">${L('Close', 'Schließen')}</button></span></div>
 <label class="f" style="margin-bottom:16px">${L('Search', 'Suche')}<input type="search" data-s="q" value="${esc(F.q)}" placeholder="${L('Landlord, district, balcony', 'Vermieter, Bezirk, Balkon')}"></label>` +
-  part(0, L('Rent and size', 'Miete und Größe'), ['warm', 'cold', 'sqm', 'size', 'rooms'].map(range).join('')) +
+  part(0, L('Rent and size', 'Miete und Größe'), ['warm', 'cold', 'sqm', 'size', 'rooms', 'deposit'].map(range).join('')) +
   part(1, L('Location', 'Lage'), `<div class="rng"><b>${L('Distance', 'Entfernung')}</b><input list="places" data-s="near" value="${esc(F.near)}" placeholder="${L('Postal code or place', 'PLZ oder Ort')}" aria-label="${L('Distance from', 'Entfernung von')}" aria-describedby="nh"><input inputmode="decimal" data-s="km" value="${esc(F.km)}" placeholder="${L('Max km', 'Max. km')}" aria-label="${L('Maximum km', 'Maximale km')}"></div><p class="hint" id="nh"></p>
 <label class="f">${L('Postal codes', 'Postleitzahlen')}<input data-s="plz" value="${esc(F.plz)}" placeholder="10439, 13187, 12"></label><div>${DISTRICTS.map((d, i) => check('d', i, d, F.d.includes(i))).join('')}</div>`) +
   part(2, L('Landlord and access', 'Vermieter und Zugang'), `<div>${Object.keys(TYPES).map(t => check('type', t, P(TYPES[t]), F.type.includes(t))).join('')}</div>
 <label class="f">${L('Landlord', 'Vermieter')}<select data-s="who">${opt('', L('All', 'Alle'), F.who)}${[...D.landlords].sort((a, b) => a.name.localeCompare(b.name)).map(l => opt(l.id, l.name, F.who)).join('')}</select></label>
 <label class="f">${L('WBS (housing permit)', 'WBS (Wohnberechtigungsschein)')}<select data-s="wbs">${opt('', L('Show all', 'Alle zeigen'), F.wbs)}${Object.keys(WBS).map(k => opt(k, P(WBS[k]), F.wbs)).join('')}</select></label>${range('shares')}
-${check('mem', '', L('Only cooperatives I belong to', 'Nur Genossenschaften, in denen ich Mitglied bin'), F.mem)}`) +
-  part(3, L('Building and features', 'Gebäude und Ausstattung'), ['floor', 'year', 'energy'].map(range).join('') + `<div>${Object.keys(FEATURES).map(f => check('feat', f, P(FEATURES[f]), F.feat.includes(f))).join('')}</div>`) +
+${check('mem', '', L('Only cooperatives I belong to', 'Nur Genossenschaften, in denen ich Mitglied bin'), F.mem)}${check('noAge', '', L('Hide flats with a minimum age (senior housing)', 'Wohnungen mit Mindestalter ausblenden (Seniorenwohnen)'), F.noAge)}`) +
+  part(3, L('Building and features', 'Gebäude und Ausstattung'), ['floor', 'year', 'energy'].map(range).join('') + `<label class="f">${L('Energy class', 'Energieklasse')}<select data-s="ecl">${opt('', L('Any', 'Alle'), F.ecl)}${CLASSES.slice(0, -1).map(c => opt(c, L(`${c} or better`, `${c} oder besser`), F.ecl)).join('')}</select></label><div>${Object.keys(FEATURES).map(f => check('feat', f, P(FEATURES[f]), F.feat.includes(f))).join('')}</div>`) +
   part(4, L('Move-in and listing', 'Einzug und Inserat'), `<label class="f">${L('Free from', 'Frei ab')}<input type="date" data-s="from" value="${esc(F.from)}"></label><label class="f">${L('Free no later than', 'Frei spätestens')}<input type="date" data-s="to" value="${esc(F.to)}"></label>
 <label class="f">${L('First seen', 'Zuerst gesehen')}<select data-s="age">${opt('', L('Any time', 'Jederzeit'), F.age)}${Object.keys(AGE).map(k => opt(k, P(AGE[k]), F.age)).join('')}</select></label>
 ${check('hideA', '', L('Hide flats I applied for', 'Wohnungen mit Bewerbung ausblenden'), F.hideA)}${check('unk', '', L('Include flats with missing details', 'Auch Wohnungen mit fehlenden Angaben'), F.unk)}`) +
   `<div id="ffoot"><button class="pri" data-a="closef" id="showb"></button></div>`;
 }
 const wbsLine = f => { const fits = wbsFits(f, D.me.wbs); return f.wbsNeeded ? `<br><span class="${fits ? 'good' : 'warn'}">WBS ${esc(f.wbs.join(' / '))} ${L('needed', 'nötig')}</span>` : ''; };
+const ageLine = f => f.minAge ? `<br><span class="warn">${L(`Only for people aged ${f.minAge} or over`, `Nur für Personen ab ${f.minAge} Jahren`)}</span>` : '';
 const applyButton = f => app(f.id) ? `<span class="done">${P(STATUS[app(f.id).st])}</span>` : f.gone ? `<span class="hint">${L('No longer listed', 'Nicht mehr inseriert')}</span>` : `<button class="pri" data-a="apply" data-id="${f.id}">${L('Prepare application', 'Bewerbung vorbereiten')}</button>`;
 function card(f) {
   const x = distance(f, locate(ui.F.near)), saved = D.saved.includes(f.id), h = hours(f);
   return `<article class="card"><div class="shot"><button class="pic" data-a="open" data-id="${f.id}" aria-label="Details: ${esc(title(f))}">${pic(f)}</button>${h < 24 && !f.gone ? `<span class="tag">${L('New, ', 'Neu, ')}${ago(h)}</span>` : ''}<button class="save" data-a="save" data-id="${f.id}" aria-pressed="${saved}" aria-label="${L('Save flat', 'Wohnung merken')}">${ic('heart')}</button></div>
 <div class="body"><div class="price"><span class="big">${eur(f.warm ?? f.cold)}</span><span class="who">${f.warm == null ? f.cold == null ? '' : L('cold', 'kalt') : 'warm' + (f.cold == null ? '' : ` · ${eur(f.cold)} ${L('cold', 'kalt')}`)}</span></div>
 <h3>${esc(title(f))}</h3><div class="fx"><span>${ic('size')}${num(f.size, 1)} m²</span><span>${ic('floor')}${floorT(f)}</span>${f.plz ? `<span>${ic('pin')}${esc(f.plz)}${x == null ? '' : `, ${num(x, 1)} km`}</span>` : ''}</div>
-<div class="own"><i class="t-${f.type}" aria-hidden="true">${esc(f.who.replace(/[„“]/g, '')[0].toUpperCase())}</i><div>${esc(f.who)}${wbsLine(f)}${f.type === 'coop' ? `<br><span class="${isMember(f, D.me) ? 'good' : 'hint'}">${isMember(f, D.me) ? L('You are a member', 'Du bist Mitglied') : L('Membership needed', 'Mitgliedschaft nötig')}</span>` : ''}</div></div>
+<div class="own"><i class="t-${f.type}" aria-hidden="true">${esc(f.who.replace(/[„“]/g, '')[0].toUpperCase())}</i><div>${esc(f.who)}${wbsLine(f)}${ageLine(f)}${f.type === 'coop' ? `<br><span class="${isMember(f, D.me) ? 'good' : 'hint'}">${isMember(f, D.me) ? L('You are a member', 'Du bist Mitglied') : L('Membership needed', 'Mitgliedschaft nötig')}</span>` : ''}</div></div>
 <div class="row">${applyButton(f)}</div></div></article>`;
 }
 
@@ -165,17 +174,19 @@ ${sec(L('Last checks for flats', 'Letzte Abfragen'), '', D.checks.map(c => `<p>$
 function fits(f) {
   const o = [], w = wbsFits(f, D.me.wbs);
   if (f.wbsNeeded) o.push([w, w ? L('Your WBS fits', 'Dein WBS passt') : w === null ? L('Needs a WBS. The level is not stated.', 'WBS nötig. Die Stufe ist nicht angegeben.') : L(`Needs WBS ${f.wbs.join(' or ')}, which is not in your account`, `WBS ${f.wbs.join(' oder ')} nötig, in deinem Konto nicht hinterlegt`)]);
+  if (f.minAge) o.push([false, L(`Only for people aged ${f.minAge} or over`, `Nur für Personen ab ${f.minAge} Jahren`)]);
   if (f.type === 'coop') o.push([true, isMember(f, D.me) ? L('You are a member of this cooperative', 'Du bist Mitglied dieser Genossenschaft') : L('Membership needed. The message says that you would like to join.', 'Mitgliedschaft nötig. Die Nachricht nennt deinen Beitrittswunsch.')]);
   if (f.warm && D.me.income) { const s = Math.round(f.warm / D.me.income * 100); o.push([s <= 33, L(`Warm rent is ${s}% of your net income`, `Warmmiete entspricht ${s} % deines Nettoeinkommens`)]); }
   return o;
 }
 function detail(f) {
   const costs = [['#2f63d8', L('Cold rent', 'Kaltmiete'), f.cold], ['#ffc629', L('Service charges', 'Betriebskosten'), f.nk], ['#c0301d', L('Heating', 'Heizkosten'), f.heat]].filter(c => c[2]), sum = costs.reduce((a, c) => a + c[2], 0);
-  const facts = [[L('Size', 'Größe'), num(f.size, 2) + (f.size ? ' m²' : '')], [L('Rooms', 'Zimmer'), num(f.rooms, 1)], [L('Cold rent per m²', 'Kaltmiete pro m²'), f.sqm == null ? num(null) : eur(f.sqm, 2)], [L('Floor', 'Etage'), floorT(f)], [L('Free from', 'Frei ab'), day(f.free)], [L('Year built', 'Baujahr'), f.year ?? num(null)], [L('Energy use', 'Energieverbrauch'), f.energy == null ? num(null) : num(f.energy) + ' kWh/m²'], [L('First seen', 'Zuerst gesehen'), ago(hours(f))]];
-  return `<button class="x" data-a="close" aria-label="${L('Close', 'Schließen')}">×</button>${pic(f, 150)}<div class="dlg"><div><h2 id="dt">${esc(title(f))}</h2><p>${f.plz ? esc(f.plz) + ' Berlin, ' : ''}${esc(f.who)} (${P(TYPES[f.type])})</p></div>
+  const facts = [[L('Size', 'Größe'), num(f.size, 2) + (f.size ? ' m²' : '')], [L('Rooms', 'Zimmer'), num(f.rooms, 1)], [L('Cold rent per m²', 'Kaltmiete pro m²'), f.sqm == null ? num(null) : eur(f.sqm, 2)], [L('Floor', 'Etage'), floorT(f)], [L('Free from', 'Frei ab'), day(f.free)], [L('Year built', 'Baujahr'), f.year ?? num(null)], [L('Energy use', 'Energieverbrauch'), f.energy == null ? num(null) : num(f.energy) + ' kWh/m²'], [L('Energy class', 'Energieklasse'), f.ecl ?? num(null)], [L('Deposit', 'Kaution'), f.deposit == null ? num(null) : eur(f.deposit)], ...(f.shares == null ? [] : [[L('Cooperative shares', 'Genossenschaftsanteile'), eur(f.shares)]]), ...Object.keys(DET).filter(k => f.det[k]).map(k => [P(DET[k]), k === 'entry_fee' ? eur(+f.det[k]) : W(f.det[k])]), [L('First seen', 'Zuerst gesehen'), ago(hours(f))]];
+  const known = f.feat.filter(k => FEATURES[k]).map(k => P(FEATURES[k])), more = f.tags.filter(t => !SAME.test(t)).map(W).filter(t => !known.includes(t)), place = [f.street, [f.plz, 'Berlin'].filter(Boolean).join(' ') + (f.locality ? ` (${f.locality})` : '')].filter(Boolean).join(', ');
+  return `<button class="x" data-a="close" aria-label="${L('Close', 'Schließen')}">×</button>${pic(f, 150)}<div class="dlg"><div><h2 id="dt">${esc(title(f))}</h2><p>${f.street ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${f.street}, ${f.plz ?? ''} Berlin`)}" target="_blank" rel="noopener noreferrer">${esc(place)}</a>` : esc(place)}<br>${esc(f.who)} (${P(TYPES[f.type])})</p></div>
 <div><div class="big" style="font-size:30px;font-weight:600;margin-bottom:10px">${eur(f.warm ?? f.cold)}${f.warm != null ? ' warm' : f.cold != null ? L(' cold', ' kalt') : ''}</div>${costs.length > 1 ? `<div class="bar" aria-hidden="true">${costs.map(c => `<span style="width:${c[2] / sum * 100}%;background:${c[0]}"></span>`).join('')}</div><div class="costs">${costs.map(c => `<span><i style="background:${c[0]}"></i>${c[1]} ${eur(c[2])}</span>`).join('')}</div>` : ''}</div>
 ${fits(f).length ? `<div><h3 style="margin-bottom:8px">${L('Does it fit you?', 'Passt sie zu dir?')}</h3><ul class="chk">${fits(f).map(x => `<li class="${x[0] ? 'good' : 'warn'}">${esc(x[1])}</li>`).join('')}</ul></div>` : ''}
-<dl>${facts.map(x => `<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join('')}</dl><p>${f.feat.filter(k => FEATURES[k]).map(k => P(FEATURES[k])).join(', ')}</p>
+<dl>${facts.map(x => `<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join('')}</dl>${known.length || more.length ? `<p>${esc([...known, ...more].join(', '))}</p>` : ''}
 <div class="acts">${applyButton(f)}<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${L('Open the original listing', 'Originalinserat öffnen')}</a><button data-a="hide" data-id="${f.id}">${L('Hide this flat', 'Wohnung ausblenden')}</button></div></div>`;
 }
 const prepare = f => `<button class="x" data-a="close" aria-label="${L('Close', 'Schließen')}">×</button><div class="dlg"><h2 id="dt" style="padding-right:50px">${L('Apply on the landlord’s site', 'Beim Vermieter bewerben')}</h2>

@@ -41,5 +41,6 @@ Every landlord is off by default (`landlords.enabled`). Before switching one on,
 | Landlord | State (30 December 2026) |
 | --- | --- |
 | Gewobag, Grand City Property, WBG Friedrichshain | Read every 15 minutes. No ban on automated reading found in their terms or robots.txt |
-| Deutsche Wohnen, Vonovia | Not read. Their terms do not mention bots, but their flat lists answer "Unauthorized" to anything but their own search pages |
+| Deutsche Wohnen | Its search list answers "Unauthorized" to anything but its own search page, so that list is not used. Instead, the sitemap of flat pages named in its robots.txt is read every hour. That sitemap was empty on 31 December 2026; as soon as it names flats, they are read automatically |
+| Vonovia | Not read. Same closed search list, and its sitemap of flat pages was empty too |
 | degewo, Howoge, Gesobau, Stadt und Land, WBM, berlinovo, inberlinwohnen.de | Not read. Their terms or robots.txt rule it out |
