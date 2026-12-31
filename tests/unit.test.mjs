@@ -184,3 +184,43 @@ test('messages from strangers are shown as plain text, and every topic is known 
   const sql = read('../supabase/migrations/20261231000003_contact.sql');
   for (const role in TOPICS) { assert.ok(sql.includes(`role = '${role}' and topic in (${Object.keys(TOPICS[role]).map(t => `'${t}'`).join(',')})`), role); for (const topic in TOPICS[role]) assert.doesNotMatch(contact({ role, topic }, L, esc), /undefined/); }
 });
+
+test('travel times are plausible, and unknown places give no time', async () => {
+  const { place, travelTo, useNetwork } = await import('../site/js/transit.js');
+  useNetwork(JSON.parse(read('../site/data/transit.json')));
+  const to = travelTo(place('Alexanderplatz')), t = p => to(place(p));
+  assert.ok(t('Zoologischer Garten') >= 15 && t('Zoologischer Garten') <= 30); assert.ok(t('Rathaus Spandau') > t('Zoologischer Garten')); assert.ok(t('BER Airport') >= 40 && t('BER Airport') <= 75);
+  assert.equal(place('Atlantis'), null); assert.ok(place('Westkreuz')); assert.equal(to(null), null);
+  assert.equal(read('../site/js/transit.js'), read('../supabase/functions/_shared/transit.js'));
+});
+
+test('the match score never counts missing details against a flat', async () => {
+  const { score } = await import('../site/js/score.js'), W = { warm: '1000', size: '50', rooms: '2', work: 'x', trip: '30' };
+  assert.equal(score({ warm: 900, size: 60, rooms: 2 }, W, () => 20).pct, 100);
+  assert.equal(score({ warm: 900, size: null, rooms: null }, W, () => null).pct, 100);
+  assert.equal(score({ warm: null, size: null, rooms: null }, W, () => null).pct, null);
+  assert.equal(score({ warm: 1150, size: 60, rooms: 2 }, { warm: '1000' }).pct, 50);
+  assert.equal(score({ warm: 900 }, {}).pct, null);
+  assert.ok(score({ warm: 5000, size: 10, rooms: 1 }, W, () => 99).pct >= 0);
+});
+
+test('filters for travel time and for flats since the last visit', () => {
+  const f = { ...flat(), seen: 1000 };
+  assert.equal(matches(f, { trip: '30' }, { minutes: () => 31 }), false); assert.equal(matches(f, { trip: '30' }, { minutes: () => 30 }), true);
+  assert.equal(matches(f, { trip: '30' }, { minutes: () => null }), true); assert.equal(matches(f, { trip: '30', unk: false }, { minutes: () => null }), false); assert.equal(matches(f, { trip: '30' }, {}), true);
+  assert.equal(matches(f, { age: 'visit' }, { since: 1000 }), false); assert.equal(matches(f, { age: 'visit' }, { since: 999 }), true);
+});
+
+test('notifications: only push services, readable for the device only, removed when gone', async () => {
+  const { b64, flatMessage, newKey, push, pushHost } = await import('../supabase/functions/_shared/push.js'), { flatLine } = await import('../supabase/functions/_shared/mail.js');
+  assert.ok(pushHost('https://web.push.apple.com/x') && pushHost('https://fcm.googleapis.com/x'));
+  for (const u of ['http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.example.org', 'https://localhost', 'https://a@example.org/fcm.googleapis.com', 'x']) assert.equal(pushHost(u), false);
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), key = await newKey();
+  const device = { endpoint: 'https://fcm.googleapis.com/x', p256dh: b64(await crypto.subtle.exportKey('raw', pair.publicKey)), auth: b64(new Uint8Array(16)) };
+  let sent; const answer = status => async (u, o) => { sent = o; return new Response(null, { status }); };
+  assert.equal(await push(device, { title: 'secret' }, key, 'https://example.org/', answer(201)), 'sent');
+  assert.ok(!Buffer.from(sent.body).includes('secret')); assert.match(sent.headers.authorization, /^vapid t=.+, k=.+/);
+  assert.equal(await push(device, {}, key, 'https://example.org/', answer(410)), 'gone'); assert.equal(await push(device, {}, key, 'https://example.org/', answer(500)), 'failed');
+  assert.equal(await push({ ...device, endpoint: 'https://example.org' }, {}, key, 'https://example.org/', () => assert.fail('must not be contacted')), 'gone');
+  assert.equal(flatMessage('de', [flat({ id: 7 })], flatLine('de')).url, '#flat-7'); assert.match(flatMessage('en', [flat(), flat()], flatLine('en')).title, /2 new flats/);
+});

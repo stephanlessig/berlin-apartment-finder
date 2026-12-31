@@ -11,10 +11,11 @@ Visitors see only the login page. Flats and personal data come from the database
 | `site/` | The website. Plain HTML, CSS and JavaScript, no build step. Published with GitHub Pages |
 | `supabase/migrations/` | Database tables and access rules |
 | `supabase/functions/check-flats/` | Reads landlords' public listing pages |
+| `supabase/functions/send-push/` | Sends notifications to phones and laptops |
 | `supabase/functions/send-alerts/` | Sends alert emails through Brevo |
 | `tests/` | `npm test` for the rules and page readers, `tests/db.sh` for the access rules (needs Postgres) |
 
-`site/js/match.js` and `places.js` are copied to `supabase/functions/_shared/`, so that the site and the emails filter the same way. After a change, run `cp site/js/{match,places}.js supabase/functions/_shared/`.
+`site/js/match.js`, `places.js` and `transit.js` are copied to `supabase/functions/_shared/`, so that the site and the emails filter the same way. After a change, run `cp site/js/{match,places,transit}.js supabase/functions/_shared/`.
 
 ## Never commit
 
@@ -33,6 +34,14 @@ This repository is public. Passwords, service keys, email addresses of users and
 ### Map limit
 
 The database allows 300 Google map loads a day and 9,300 a month, counted in Google's time zone. Google's free amount is 10,000 a month. Above the limit, or when Google Maps fails, the site shows OpenStreetMap.
+
+## Notifications
+
+`send-push` runs every 5 minutes and follows each person's saved alerts. It makes its own signing key on the first run and keeps it in the database, where only the function can read it. Deploy it like `check-flats`, before or after the migration `20261231000004_notify_share.sql`, which also adds it to the schedule if `schedule.sql` was run before.
+
+## Travel times
+
+Worked out in the browser from `site/data/transit.json`: stops and lines of a weekday morning, simplified from the timetable of VBB Verkehrsverbund Berlin-Brandenburg GmbH ([CC BY](https://daten.berlin.de/datensaetze/vbb-fahrplandaten-gtfs)), read through the npm packages `vbb-trips` and `vbb-stations`. `tools/transit.cjs` builds the file again. The times are rough estimates.
 
 ## Contact page
 

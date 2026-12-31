@@ -41,8 +41,9 @@ flats.push({ ...flats[0], id: 99, landlord: 'muster', who: 'Mustergenossenschaft
 /** Same functions as the real store, but only in memory. */
 export function demoStore() {
   const d = {
-    demo: true, flats, landlords, people: null, checks: null, messages: [],
-    me: { email: 'alex@example.org', lang: 'en', name: 'Alex Sample', phone: '030 555 0147', people: 2, income: 3100, wbs: '', message: '', memberOf: ['bremer-hoehe'], schufaDate: null, schufaFile: null, owner: false },
+    demo: true, flats, landlords, people: null, checks: null, messages: [], devices: [], others: [{ id: 'u2', name: 'Mia Sample' }, { id: 'u3', name: 'Ben' }],
+    shares: [{ id: 1, mine: false, from: 'Mia Sample', to: 'u1', flat: 5, note: 'Near the park, and quiet!', at: now - 2 * 36e5, seen: false }],
+    me: { email: 'alex@example.org', lang: 'en', name: 'Alex Sample', phone: '030 555 0147', people: 2, income: 3100, wbs: '', message: '', memberOf: ['bremer-hoehe'], schufaDate: null, schufaFile: null, wishes: { warm: '1000', size: '50', rooms: '2', work: 'Alexanderplatz', trip: '35' }, since: now - 30 * 36e5, owner: false },
     alerts: [{ id: 1, name: '2+ rooms near Prenzlauer Berg', filter: { r: { warm: ['', '900'], rooms: ['2', ''] }, near: '10439', km: '8' }, on: true, freq: 'now' }],
     apps: [{ id: 7, st: 1, at: now - 3 * day, note: '' }], saved: [3], hidden: [],
   };
@@ -54,6 +55,8 @@ export function demoStore() {
     async addAlert(a) { d.alerts.unshift({ ...a, id: ++n }); }, async setAlert(id, p) { Object.assign(d.alerts.find(a => a.id === id), p); }, async delAlert(id) { d.alerts = d.alerts.filter(a => a.id !== id); },
     async addApp(id) { d.apps.unshift({ id, st: 0, at: Date.now(), note: '' }); }, async setApp(id, p) { Object.assign(d.apps.find(a => a.id === id), p); }, async delApp(id) { d.apps = d.apps.filter(a => a.id !== id); },
     async send(m) { d.messages.unshift({ ...m, id: ++n, at: Date.now(), done: false }); }, async setMessage(id, done) { d.messages.find(m => m.id === id).done = done; }, async delMessage(id) { d.messages = d.messages.filter(m => m.id !== id); },
+    async stay() {}, async pushKey() { return null; }, async addDevice() {}, async delDevice() {},
+    async share(to, flat, note) { d.shares.unshift({ id: ++n, mine: true, from: d.me.name, to, flat, note, at: Date.now(), seen: false }); }, async seenShare(id) { d.shares.find(x => x.id === id).seen = true; }, async delShare(id) { d.shares = d.shares.filter(x => x.id !== id); },
     async mark(id, kind, on) { d[kind] = d[kind].filter(x => x !== id); if (on) d[kind].push(id); },
   };
 }

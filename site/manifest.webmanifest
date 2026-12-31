@@ -1,0 +1,2 @@
+{ "name": "Berlin Apartment Finder", "short_name": "Flat Finder", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#f3f4f7", "theme_color": "#0176d3",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }] }

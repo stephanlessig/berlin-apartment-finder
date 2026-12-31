@@ -175,3 +175,11 @@ main{padding:16px 16px 24px}.two{display:block}footer{padding:18px 16px 100px}fo
 #map{height:62vh}#mcard{position:static;width:auto;max-height:none;margin-top:12px}
 }
 @media(prefers-reduced-motion:reduce){#train{animation:none;transform:translateX(900px)}*{transition:none!important}}
+
+.tag.nw{background:var(--blue);color:#fff}.chips button.new{background:var(--blue);color:#fff;border-color:var(--blue)}.chips button.new::after{content:none}
+.fit{margin-left:auto;min-height:0!important;border:0;box-shadow:none;padding:4px 9px;border-radius:9px;font-size:12.5px;font-weight:650;white-space:nowrap;background:light-dark(#dff3e6,#1c4730);color:light-dark(#14603a,#a9e9c3)}.fit.mid{background:light-dark(#fff0cf,#51400f);color:light-dark(#6d4a00,#ffdf94)}.fit.lo{background:var(--trough);color:var(--soft)}
+.shared{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;background:var(--tint);border-radius:16px;padding:14px 18px;margin-bottom:14px}
+.cmpc{border-top:1px solid var(--line);padding-top:8px}#cmpbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:-10px 0 16px}
+.cmp table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:14px}.cmp th,.cmp td{text-align:left;vertical-align:top;padding:9px 8px;border-top:1px solid var(--line);overflow-wrap:anywhere}.cmp thead th,.cmp thead td{border:0}.cmp thead .hint{display:block;font-weight:400}.cmp .thumb img,.cmp .thumb svg{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:10px;margin-bottom:6px;display:block}.cmp tbody th{font-weight:550;color:var(--soft);width:24%}.cmp .best{color:light-dark(#14603a,#a9e9c3);font-weight:650}
+@media(max-width:640px){.cmp table,.cmp thead,.cmp tbody{display:block}.cmp tr{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));border-top:1px solid var(--line)}.cmp thead tr{border:0}.cmp thead td{display:none}.cmp tbody th{grid-column:1/-1;width:auto;border:0;padding:8px 6px 0;font-size:12.5px}.cmp td{border:0;padding:2px 6px 8px}.cmp td button{width:100%;padding:0 4px}}
+.price .big{flex:none;white-space:nowrap}.price .who{min-width:0;flex:1}.price .fit{align-self:center;flex:none}

@@ -7,8 +7,14 @@ const MARK = { saved: 'saved', hidden: 'hidden' };
 export function realStore(config, onRecovery) {
   const sb = window.supabase.createClient(config.supabaseUrl, config.supabaseKey);
   sb.auth.onAuthStateChange(e => { if (e === 'PASSWORD_RECOVERY') onRecovery(); });
-  const d = { flats: [], landlords: [], alerts: [], apps: [], saved: [], hidden: [], me: null, people: null, checks: null, messages: null };
+  const d = { flats: [], landlords: [], alerts: [], apps: [], saved: [], hidden: [], me: null, people: null, checks: null, messages: null, shares: [], others: [], devices: [] };
   let uid = null;
+  /** Start of the time that counts as new. A visit ends after half an hour without the site. */
+  async function visit(p) {
+    const now = Date.now(), last = p.visit_at && Date.parse(p.visit_at), again = !last || now - last > 18e5;
+    ok(await sb.from('profiles').update({ visit_at: new Date(now).toISOString(), ...(again ? { visit_before: p.visit_at } : {}) }).eq('id', uid));
+    const from = again ? p.visit_at : p.visit_before; return from ? Date.parse(from) : null;
+  }
   const store = {
     data: d,
     async start() { const { session } = ok(await sb.auth.getSession()); uid = session?.user.id ?? null; return !!uid; },
@@ -19,11 +25,15 @@ export function realStore(config, onRecovery) {
     async forgot(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); },
     async password(password) { ok(await sb.auth.updateUser({ password })); },
     async load() {
-      const [p, l, a, ap, m] = (await Promise.all([
+      const [p, l, a, ap, m, sh, ot, dev] = (await Promise.all([
+        
         sb.from('profiles').select('*').eq('id', uid).single(), sb.from('landlords').select('*'), sb.from('alerts').select('*').order('id', { ascending: false }),
         sb.from('applications').select('*').order('created_at', { ascending: false }), sb.from('marks').select('*'),
+        sb.from('shares').select('*').order('id', { ascending: false }).limit(200), sb.rpc('people'), sb.from('push_devices').select('endpoint'),
       ])).map(ok);
-      d.me = { email: p.email, owner: p.is_owner, lang: p.lang, name: p.name, phone: p.phone, people: p.people, income: p.income, wbs: p.wbs, message: p.message, memberOf: p.member_of, schufaDate: p.schufa_date, schufaFile: await store.schufa() };
+      d.me = { email: p.email, owner: p.is_owner, lang: p.lang, name: p.name, phone: p.phone, people: p.people, income: p.income, wbs: p.wbs, message: p.message, memberOf: p.member_of, schufaDate: p.schufa_date, schufaFile: await store.schufa(), wishes: p.wishes, since: await visit(p) };
+      d.others = ot; d.devices = dev.map(x => x.endpoint);
+      d.shares = sh.map(x => ({ id: x.id, mine: x.from_id === uid, from: x.from_name, to: x.to_id, flat: x.flat_id, note: x.note, at: Date.parse(x.created_at), seen: !!x.seen_at }));
       d.landlords = l;
       d.alerts = a.map(x => ({ id: x.id, name: x.name, filter: x.filter, on: x.is_on, freq: x.freq }));
       d.apps = ap.map(x => ({ id: x.flat_id, st: x.status, at: Date.parse(x.created_at), note: x.note }));
@@ -31,7 +41,7 @@ export function realStore(config, onRecovery) {
       const by = new Map(l.map(x => [x.id, x])), rows = [];
       for (let from = 0; ; from += 1000) { const page = ok(await sb.from('flats').select('*').is('gone_at', null).order('id').range(from, from + 999)); rows.push(...page); if (page.length < 1000) break; }
       // Flats that are gone stay visible where the person applied for or saved them.
-      const extra = [...new Set([...d.apps.map(x => x.id), ...d.saved])].filter(id => !rows.some(r => r.id === id));
+      const extra = [...new Set([...d.apps.map(x => x.id), ...d.saved, ...d.shares.map(x => x.flat)])].filter(id => !rows.some(r => r.id === id));
       if (extra.length) rows.push(...ok(await sb.from('flats').select('*').in('id', extra)));
       d.flats = rows.map(r => ({ ...toFlat(r, by.get(r.landlord_id)), gone: !!r.gone_at }));
       if (d.me.owner) {
@@ -69,6 +79,13 @@ export function realStore(config, onRecovery) {
     async send(m) { ok(await sb.rpc('send_message', m)); },
     async setMessage(id, done) { ok(await sb.from('messages').update({ done_at: done ? new Date().toISOString() : null }).eq('id', id)); d.messages.find(m => m.id === id).done = done; },
     async delMessage(id) { ok(await sb.from('messages').delete().eq('id', id)); d.messages = d.messages.filter(m => m.id !== id); },
+    async stay() { if (uid) await sb.from('profiles').update({ visit_at: new Date().toISOString() }).eq('id', uid); },
+    async pushKey() { return ok(await sb.rpc('push_public_key')); },
+    async addDevice(x) { ok(await sb.rpc('add_push_device', x)); d.devices.push(x.endpoint); },
+    async delDevice(endpoint) { ok(await sb.from('push_devices').delete().eq('endpoint', endpoint)); d.devices = d.devices.filter(x => x !== endpoint); },
+    async share(to, flat, note) { const x = ok(await sb.from('shares').insert({ to_id: to, flat_id: flat, note }).select().single()); d.shares.unshift({ id: x.id, mine: true, from: x.from_name, to, flat, note, at: Date.now(), seen: false }); },
+    async seenShare(id) { ok(await sb.from('shares').update({ seen_at: new Date().toISOString() }).eq('id', id)); d.shares.find(x => x.id === id).seen = true; },
+    async delShare(id) { ok(await sb.from('shares').delete().eq('id', id)); d.shares = d.shares.filter(x => x.id !== id); },
     async invite(email) { const x = ok(await sb.from('invites').insert({ email }).select().single()); d.people.push(x); },
     async uninvite(email) { ok(await sb.from('invites').delete().eq('email', email)); d.people = d.people.filter(p => p.email !== email); },
   };

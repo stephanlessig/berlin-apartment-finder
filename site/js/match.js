@@ -12,7 +12,7 @@ export const FEATURES = {
 export const RANGES = ['warm', 'cold', 'sqm', 'size', 'rooms', 'floor', 'year', 'energy', 'deposit', 'shares'];
 export const CLASSES = ['A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
-export const blankFilter = () => ({ q: '', type: [], who: '', r: {}, d: [], plz: '', near: '', km: '', feat: [], wbs: '', ecl: '', noAge: false, from: '', to: '', age: '', mem: false, hideA: false, unk: true, sort: 'new' });
+export const blankFilter = () => ({ q: '', type: [], who: '', r: {}, d: [], plz: '', near: '', km: '', feat: [], wbs: '', trip: '', ecl: '', noAge: false, from: '', to: '', age: '', mem: false, hideA: false, unk: true, sort: 'new' });
 export const num = s => { if (s === '' || s == null) return null; const n = parseFloat(String(s).replace(',', '.')); return Number.isNaN(n) ? null : n; };
 
 /** Database row and its landlord, in the short form the rest of the code uses. */
@@ -49,7 +49,7 @@ export function wbsFits(f, wbs) {
 }
 export const isMember = (f, me) => (me.memberOf ?? []).includes(f.landlord);
 
-/** me = { wbs, memberOf: [landlord ids], applied: Set of flat ids } */
+/** me = { wbs, memberOf: [landlord ids], applied: Set of flat ids, since: time of the last visit, minutes: flat => travel time to the person's place } */
 export function matches(f, F, me = {}, now = Date.now()) {
   F = { ...blankFilter(), ...F };
   const missing = F.unk; // flats that leave out a detail stay in, unless the person says otherwise
@@ -78,14 +78,16 @@ export function matches(f, F, me = {}, now = Date.now()) {
   if (F.from || F.to) {
     if (!f.free) { if (!missing) return false; } else if (F.from && f.free < F.from || F.to && f.free > F.to) return false;
   }
-  if (F.age && now - f.seen > F.age * 36e5) return false;
+  const trip = num(F.trip);
+  if (trip != null && me.minutes) { const m = me.minutes(f); if (m == null ? !missing : m > trip) return false; }
+  if (F.age === 'visit' ? me.since && f.seen <= me.since : F.age && now - f.seen > F.age * 36e5) return false;
   if (F.mem && f.type === 'coop' && !isMember(f, me)) return false;
   if (F.hideA && me.applied?.has(f.id)) return false;
   return true;
 }
-export function sorted(flats, F) {
+export function sorted(flats, F, me = {}) {
   const p = locate(F.near), hi = v => v ?? Infinity;
-  const by = { warm: f => hi(f.warm), sqm: f => hi(f.sqm), size: f => -(f.size ?? 0), km: f => hi(distance(f, p)) }[F.sort];
+  const by = { warm: f => hi(f.warm), sqm: f => hi(f.sqm), size: f => -(f.size ?? 0), km: f => hi(distance(f, p)), trip: f => hi(me.minutes?.(f)), fit: f => -(me.score?.(f) ?? -1) }[F.sort];
   const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   return [...flats].sort((a, b) => by && !(F.sort === 'km' && !p) && cmp(by(a), by(b)) || b.seen - a.seen);
 }

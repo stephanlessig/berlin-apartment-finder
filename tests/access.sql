@@ -50,7 +50,23 @@ select pg_temp.denied(format('insert into storage.objects (bucket_id, name) valu
 select pg_temp.eq((select count(*) from storage.objects), 1, 'own document');
 select pg_temp.denied('insert into flats (landlord_id, ext_id, url) values (''gewobag'', ''2'', ''https://x'')');
 
+update profiles set wishes = '{"warm":"900"}', visit_at = now();
+select pg_temp.denied('select push_key()');
+select add_push_device('https://fcm.googleapis.com/x', repeat('a', 87), repeat('b', 22));
+select pg_temp.eq((select count(*) from push_devices), 1, 'own device');
+select pg_temp.eq((select count(*) from people()), 1, 'the other person, without yourself');
+insert into shares (to_id, flat_id, note) values (:'B', 1, 'Look!');
+select pg_temp.denied(format('insert into shares (to_id, flat_id, from_name) values (%L, 1, ''Somebody else'')', '00000000-0000-0000-0000-00000000000b'));
+with u as (update shares set seen_at = now() returning 1) select pg_temp.eq((select count(*) from u), 0, 'only the receiver marks a share as seen');
+
 select set_config('request.uid', :'B', false);
+select pg_temp.eq((select count(*) from shares where from_name = 'A' and note = 'Look!'), 1, 'received share with the real name');
+update shares set seen_at = now();
+select pg_temp.denied($$update shares set note = 'changed'$$);
+select pg_temp.eq((select count(*) from push_devices), 0, 'devices of another person');
+select pg_temp.denied('select * from push_sends');
+select add_push_device('https://fcm.googleapis.com/x', repeat('a', 87), repeat('b', 22));
+select pg_temp.eq((select count(*) from push_devices), 1, 'a device moves to the account that turned it on last');
 select pg_temp.eq((select count(*) from alerts) + (select count(*) from applications) + (select count(*) from marks), 0, 'nothing of another person');
 select pg_temp.eq((select count(*) from invites) + (select count(*) from checks), 0, 'invites and checks are for the owner');
 select pg_temp.denied($$insert into invites (email) values ('e@example.org')$$);
@@ -73,3 +89,5 @@ reset role;
 delete from invites where email = 'b@example.org';
 set role authenticated;
 select pg_temp.eq((select count(*) from flats), 0, 'removed person loses access');
+select pg_temp.eq((select count(*) from shares) + (select count(*) from people()), 0, 'removed person sees no shares or people');
+select pg_temp.denied($$select add_push_device('https://fcm.googleapis.com/y', repeat('a', 87), repeat('b', 22))$$);
