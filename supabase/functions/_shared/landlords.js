@@ -61,7 +61,9 @@ export const gewobag = {
     }
     return out;
   },
-  detail(html, today) {
+  detail(page, today) {
+    // The pages have 400 KB. Only the heading and the part with the facts are worked through, because processing time is limited.
+    const i = page.indexOf('details-price'), html = i < 0 ? page : (page.match(/<h1[\s\S]{0,600}/)?.[0] ?? '') + ' <p class="' + page.slice(i, i + 40000);
     const t = text(html), f = {}, put = (k, v) => { if (v != null) f[k] = v; };
     put('cold', after(t, 'Grundmiete')); put('warm', after(t, 'Gesamtmiete'));
     put('service', after(t, 'Betriebskosten kalt')); put('heating', after(t, 'Betriebskosten warm'));

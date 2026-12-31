@@ -48,11 +48,12 @@ serve(async () => {
     const todo = [...seen.values()].filter(f => !skip.has(f.ext_id) && age(f) < week).sort((a, b) => age(a) - age(b));
     let read = 0, failed = '';
     for (const f of todo) {
-      if (Date.now() - start > 120000) break;
+      if (Date.now() - start > 120000 || read >= 35) break; // a free function may only compute for 2 seconds per run
       await wait(read || failed ? 1000 : 0);
       try {
         const more = A.detail(await get(f.url), today); read++;
         if (!more) { skip.add(f.ext_id); continue; }
+        if (more.cold == null && more.warm == null) throw new Error('no rent on the flat page');
         Object.assign(f, more, { features: [...new Set([...f.features, ...more.features])] });
       } catch (e) { failed = String((e as Error).message ?? e); continue; }
       await ok(d.from('flats').upsert({ ...f, landlord_id: due.id, last_seen: now, gone_at: null, details_at: now }, { onConflict: 'landlord_id,ext_id' }).select('id'));
