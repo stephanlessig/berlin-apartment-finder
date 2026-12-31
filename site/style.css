@@ -89,6 +89,7 @@ summary::-webkit-details-marker{display:none}
 .who{font-size:13.5px;color:var(--soft)}
 .fx{display:flex;flex-wrap:wrap;gap:4px 13px;font-size:14px}.fx span{display:flex;gap:5px;align-items:center}.fx svg{color:var(--soft)}
 .own{display:flex;gap:9px;align-items:center;font-size:13.5px;line-height:1.35}.own i{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:13px;font-weight:650;color:#fff;font-style:normal}
+.logo{flex:none;width:58px;height:38px;object-fit:contain;background:#fff;border-radius:8px;padding:3px;box-shadow:0 0 0 1px var(--line)}
 .t-coop{background:#0b7a75}.t-state{background:#b1551a}.t-priv{background:#59607a}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:auto;padding-top:4px}.three>*{min-height:36px;padding:4px 6px;font-size:13.5px;justify-content:center;text-align:center;line-height:1.2}.three svg{width:14px;height:14px;flex:none}.three .btn{gap:5px}
 .row{display:flex;gap:8px;margin-top:auto;padding-top:4px}.row .pri,.row .done{flex:1}

@@ -171,3 +171,8 @@ test('alerts use the three traffic light colours, each with an icon and words', 
   assert.equal(n('g') + n('y') + n('r'), SOURCES.length);
   assert.equal(n('r'), SOURCES.filter(s => s.a[0] === 'no').length);
 });
+
+test('logos load from the landlord, are allowed by the page, and are left out where consent is needed', async () => {
+  const { LOGOS } = await import('../site/js/logos.js'), csp = read('../site/index.html');
+  for (const [id, u] of Object.entries(LOGOS)) { assert.ok(csp.includes(new URL(u).origin), id); assert.ok(!['covivio', 'wgf', 'amtsfeld'].includes(id)); }
+});
