@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { matches, sorted, toFlat, wbsFits, locate, km, blankFilter } from '../site/js/match.js';
 import { letter } from '../site/js/letter.js';
 import { groups } from '../site/js/maps-groups.js';
-import { ADAPTERS, robotsAllow, de, districtOf } from '../supabase/functions/_shared/landlords.js';
+import { ADAPTERS, robotsAllow, stillNone, de, districtOf } from '../supabase/functions/_shared/landlords.js';
+import { addressUrl, parseStreet, pickAddress } from '../supabase/functions/_shared/geo.js';
 import { alertMail, pick } from '../supabase/functions/_shared/mail.js';
 
 const read = p => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -56,27 +57,55 @@ test('Gewobag list and detail page', () => {
   assert.deepEqual([list[2].wbs, list[2].wbs_needed], [[], true]);
   assert.deepEqual(G.nextPages(html, base), ['https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/page/2/?objekttyp%5B0%5D=wohnung&sort-by=recent']);
   assert.deepEqual(G.detail(read('fixtures/gewobag-detail.html'), '2027-01-05'), { cold: 871.24, warm: 1250.04, service: 189.4, heating: 189.4, floor: 7, year: 2026, energy: 63.8, wbs: ['160', '180', '220'], wbs_needed: true, street: 'Beispielstraße 2', locality: 'Schöneberg', deposit: 2613.72, energy_class: 'B', min_age: 60,
-    details: { kind: 'Neubau', certificate: 'bedarf', energy_source: 'Fernwärme' }, tags: ['Balkon/Terasse', 'Fahrstuhl', 'kein barrierearmer Zugang bis zum Mietobjekt (ab 4 Stufen)', 'Haustiere erlaubt'], features: ['balcony', 'lift', 'pets'] });
+    details: { kind: 'Neubau', certificate: 'bedarf', energy_source: 'Fernwärme' }, tags: ['Balkon/Terasse', 'Fahrstuhl', 'kein barrierearmer Zugang bis zum Mietobjekt (ab 4 Stufen)', 'Haustiere erlaubt'], features: ['balcony', 'lift', 'pets'],
+    title: 'WohnAktiv! ab 60 Jahren', description: 'Es gibt keine Mieterkeller. Ein Wohnberechtigungsschein 160, 180 oder 220 ist erforderlich.', photos: [{ u: 'https://www.gewobag.de/wp-content/uploads/gewo-immo-media/1/a.jpg', t: 'Ausblick' }, { u: 'https://www.gewobag.de/wp-content/uploads/gewo-immo-media/1/plan.gif', t: 'Grundriss' }] });
 });
 test('Grand City list and detail page', () => {
   const G = ADAPTERS.grandcity, list = G.list(read('fixtures/grandcity-list.html'), 'https://www.grandcityproperty.de/mieten/wohnungssuche/wohnung-berlin');
   assert.deepEqual(list, [{ ext_id: '1000_00001_001_0001', url: 'https://www.grandcityproperty.de/mieten/wohnungssuche/berlin/musterweg-1/1000_00001_001_0001', plz: '13507', cold: 951.15, size: 37, rooms: 2, features: ['lift'] }], 'only Berlin');
   assert.deepEqual(G.detail(read('fixtures/grandcity-detail.html'), '2027-01-05'), { cold: 951.15, service: 115.63, heating: 58.93, warm: 1125.71, free_from: '2027-01-05', floor: 3, year: 2017, energy: 59.9, street: 'Musterweg 1', deposit: 2853.45,
-    details: { condition: 'Gepflegt', certificate: 'bedarf', energy_source: 'Fernwärme', object_no: '1000/00001/001/0001' }, tags: ['EBK', 'Aufzug', 'Dusche', 'Keller', 'Tageslichtbad'], features: ['lift', 'kitchen', 'shower', 'cellar', 'bathwin'] });
+    details: { condition: 'Gepflegt', certificate: 'bedarf', energy_source: 'Fernwärme', object_no: '1000/00001/001/0001' }, tags: ['EBK', 'Aufzug', 'Dusche', 'Keller', 'Tageslichtbad'], features: ['lift', 'kitchen', 'shower', 'cellar', 'bathwin'],
+    title: 'Muster', description: 'Ein Haus.\nIm Hof.', photos: [{ u: 'https://www.grandcityproperty.de/grandcityproperty.de/real-estates/1/2/image-thumb__2__real-estate-detail/wohnzimmer.35f48203.jpg' }] });
 });
 test('WBG Friedrichshain list and detail page', () => {
   const W = ADAPTERS.wgf;
   assert.deepEqual(W.list(read('fixtures/wgf-list.html'), 'https://wgf.berlin/services/wohnung-finden/'), [{ ext_id: 'muster-1', url: 'https://wgf.berlin/wohnungsinserat/muster-1/', plz: '10249', features: [], rooms: 1, size: 40, cold: 623, district: 1 }]);
-  assert.deepEqual(W.detail(read('fixtures/wgf-detail.html'), '2027-01-05'), { cold: 623, service: 98, heating: 67.89, warm: 788, shares: 930, free_from: '2027-02-01', floors: 7, floor: 4, year: 2023, features: ['lift', 'balcony', 'shower'], street: 'Musterstraße 1', details: { floor_cover: 'Vinyl', entry_fee: '100' }, tags: [] });
+  assert.deepEqual(W.detail(read('fixtures/wgf-detail.html'), '2027-01-05'), { cold: 623, service: 98, heating: 67.89, warm: 788, shares: 930, free_from: '2027-02-01', floors: 7, floor: 4, year: 2023, features: ['lift', 'balcony', 'shower'], street: 'Musterstraße 1', details: { floor_cover: 'Vinyl', entry_fee: '100' }, tags: [], photos: [] });
 });
 test('Deutsche Wohnen sitemap and flat page', () => {
   const D = ADAPTERS.deuwo, xml = read('fixtures/deuwo-sitemap.xml'), page = read('fixtures/deuwo-detail.html');
   assert.deepEqual(D.list(xml), [{ ext_id: '89-1000000001', url: 'https://www.deutsche-wohnen.com/mieten/mietangebote/muster-89-1000000001', features: [] }]);
   assert.ok(D.hasList(xml)); assert.deepEqual(D.list('<urlset>\n</urlset>'), []);
-  assert.deepEqual(D.detail(page, '2027-01-05'), { plz: '10315', locality: 'Friedrichsfelde', district: 2, street: 'Musterstr. 23', rooms: 3, size: 59.19, cold: 702.59, warm: 925.59, service: 153, heating: 70, deposit: 2107.77, free_from: '2027-01-23', floor: 3, year: 1959, energy: 120, energy_class: 'D', wbs: [], wbs_needed: false,
+  assert.deepEqual(D.detail(page, '2027-01-05'), { plz: '10315', locality: 'Friedrichsfelde', district: 2, street: 'Musterstr. 23', rooms: 3, size: 59.19, cold: 702.59, warm: 925.59, service: 153, heating: 70, deposit: 2107.77, free_from: '2027-01-23', floor: 3, year: 1959, energy: 120, energy_class: 'D', wbs: [], wbs_needed: false, title: 'Nachmieter gesucht!', description: 'Muster.',
     details: { kind: 'Etagenwohnung', heating_type: 'Zentral', energy_source: 'Gas', certificate: 'bedarf', object_no: '89-1000000001' }, tags: ['Balkon', 'Bad mit Fenster', 'Mieterkeller', 'Badewanne eingemauert'], features: ['balcony', 'bath', 'cellar', 'bathwin'] });
   assert.equal(D.detail(page.replace('10315&#x20;Berlin', '01067&#x20;Dresden'), '2027-01-05'), null);
   assert.throws(() => D.detail('<html></html>', '2027-01-05'));
+});
+test('Adler, Covivio, Charlottenburger and Amtsfeld', () => {
+  const T = '2027-01-05', { adler, covivio, charlottenburger, amtsfeld } = ADAPTERS;
+  const a = adler.list(read('fixtures/adler-list.html'), 'https://www.adler-group.com/suche/wohnung');
+  assert.deepEqual(a, [{ ext_id: '101', url: 'https://www.adler-group.com/expose?tx%5Baction%5D=show&tx%5Blisting%5D=101&cHash=abc', plz: '13125', features: [], size: 129.54, rooms: 4 }], 'only Berlin');
+  assert.deepEqual(adler.detail(read('fixtures/adler-detail.html'), T), { size: 123.22, rooms: 4, warm: 2250, cold: 1910, service: 220, heating: 120, deposit: 5730, free_from: '2026-10-01', street: 'Musterweg 8a/10a', wbs: [], wbs_needed: false, details: {}, tags: ['großzügiger Balkon', 'voll ausgestattete Einbauküche'], features: ['balcony', 'kitchen'], title: 'Muster 4-Zimmer-Wohnung', description: 'Ein Musterhaus.\nAusstattung\n- 4 Zimmer - großzügiger Balkon - voll ausgestattete Einbauküche', photos: [{ u: 'https://resources.everreal.co/adler-ag/a/listing/b/images/c.jpg' }] });
+  const o = { id: 7, objektart: 'wohnung', warmmiete: '1.153,00', kaltmiete: '885,00', location: { lat: '52.6', lng: '13.32' }, strasse: 'Musterdamm', hausnummer: '20', plz: '13469', ort: 'Berlin', regionaler_zusatz: 'Waidmannslust', anzahl_zimmer: '2', wohnflaeche: '72.4', images: ['<img src="https://www.covivio.immo:443/app/uploads/immobilien/1-375x260.jpg" alt="Schlafzimmer" />'], merkmale: ['Balkon'], url: 'https://www.covivio.immo/objekt/berlin/x/' };
+  assert.deepEqual(covivio.list(JSON.stringify({ success: true, data: JSON.stringify({ objects: [o, { ...o, ort: 'Essen' }] }) })), [{ ext_id: '7', url: o.url, plz: '13469', cold: 885, warm: 1153, size: 72.4, rooms: 2, street: 'Musterdamm 20', locality: 'Waidmannslust', district: 7, lat: 52.6, lng: 13.32, features: ['balcony'], photos: [{ u: 'https://www.covivio.immo/app/uploads/immobilien/1.jpg', t: 'Schlafzimmer' }] }]);
+  const c = covivio.detail(read('fixtures/covivio-detail.html'), T);
+  assert.deepEqual([c.cold, c.warm, c.deposit, c.floor, c.year, c.energy, c.energy_class, c.wbs_needed, c.free_from, c.features, c.details.certificate, c.description], [885, 1153, 1770, 3, 1913, 59, 'B', false, '2027-01-01', ['balcony', 'bath'], 'verbrauch', 'Ein Musterhaus.\nIm Grünen.\n\nMit Balkon, das Wannenbad ist gefliest.']);
+  assert.equal(covivio.detail(read('fixtures/covivio-detail.html').replace('nicht erforderlich', 'erforderlich'), T).wbs_needed, true);
+  const [m] = charlottenburger.list(read('fixtures/charlottenburger-list.html'), 'https://charlotte1907.de/w', T);
+  assert.deepEqual([m.ext_id, m.plz, m.street, m.district, m.floor, m.rooms, m.size, m.warm, m.members_only, m.lat, m.lng, m.features, m.year], ['1/80/32/999', '13587', 'Musterstr. 63 a', 8, 0, 2.5, 64.54, 676.22, true, 52.559981, 13.207851, ['bath', 'cellar'], 1927]);
+  assert.deepEqual(amtsfeld.list(read('fixtures/amtsfeld-list.html'), 'https://www.wbg-amtsfeld.de/wohnungsangebote/'), [{ ext_id: '9', url: 'https://www.wbg-amtsfeld.de/wohnungsangebote/?objekt=9', plz: '12559', street: 'Muster-Allee-Straße 7', rooms: 2, size: 59.8, cold: 699.66, warm: 931.67, features: [] }]);
+  const f = amtsfeld.detail(read('fixtures/amtsfeld-detail.html'), T); assert.deepEqual([f.shares, f.floor, f.energy, f.year, f.features, f.details.energy_source], [1550, 4, 64.9, 2024, ['balcony', 'lift'], 'Fernwärme']);
+});
+test('landlords without a flat', () => {
+  assert.ok(stillNone('<p>Aktuell haben wir <b>leider</b> keine Wohnungs&shy;angebote.</p>', 'leider keine Wohnungsangebote')); assert.ok(!stillNone('<p>2 Zimmer frei</p>', 'leider keine Wohnungsangebote'));
+});
+test('exact address', () => {
+  assert.deepEqual(parseStreet('Daumstr. 54B'), { name: 'daumstraße', no: 54, letter: 'B' }); assert.deepEqual(parseStreet('Röbellweg 8a/10a'), { name: 'röbellweg', no: 8, letter: 'A' });
+  assert.equal(parseStreet('Langer-See-Str. 9').name, 'langerseestraße'); assert.equal(parseStreet('Musterweg'), null); assert.equal(parseStreet('Straße des 17. Juni 135').no, 135);
+  assert.match(addressUrl(54, '13599'), /hnr%3D54\+AND\+plz%3D%2713599%27/);
+  const at = (z, x) => ({ geometry: { type: 'Point', coordinates: [x, 52.5] }, properties: { hnr: 54, hnr_zusatz: z, str_name: 'Daumstraße', bez_name: 'Spandau', ort_name: 'Haselhorst' } }), list = { features: [at(null, 13.1), at('B', 13.2)] };
+  assert.deepEqual(pickAddress(list, parseStreet('Daumstr. 54B')), { lat: 52.5, lng: 13.2, district: 8, locality: 'Haselhorst' });
+  assert.equal(pickAddress(list, parseStreet('Daumstr. 54')).lng, 13.1); assert.equal(pickAddress(list, parseStreet('Daumstr. 55')), null);
 });
 test('energy class, deposit and minimum age', () => {
   assert.ok(matches(flat({ energy_class: 'B' }), F({ ecl: 'C' }))); assert.ok(!matches(flat({ energy_class: 'D' }), F({ ecl: 'C' })));

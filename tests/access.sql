@@ -29,6 +29,9 @@ insert into applications (flat_id) values (1);
 insert into marks (flat_id, kind) values (1, 'saved');
 insert into invites (email) values ('c@example.org');
 select pg_temp.denied($$insert into invites values ('d@example.org', true)$$);
+insert into storage.objects (bucket_id, name) values ('documents', :'A' || '/schufa.pdf');
+select pg_temp.denied(format('insert into storage.objects (bucket_id, name) values (''documents'', %L)', '00000000-0000-0000-0000-00000000000b/x.pdf'));
+select pg_temp.eq((select count(*) from storage.objects), 1, 'own document');
 select pg_temp.denied('insert into flats (landlord_id, ext_id, url) values (''gewobag'', ''2'', ''https://x'')');
 
 select set_config('request.uid', :'B', false);
@@ -36,6 +39,8 @@ select pg_temp.eq((select count(*) from alerts) + (select count(*) from applicat
 select pg_temp.eq((select count(*) from invites) + (select count(*) from checks), 0, 'invites and checks are for the owner');
 select pg_temp.denied($$insert into invites (email) values ('e@example.org')$$);
 select pg_temp.denied('update profiles set is_owner = true');
+select pg_temp.eq((select count(*) from storage.objects), 0, 'documents of another person');
+with d as (delete from storage.objects returning 1) select pg_temp.eq((select count(*) from d), 0, 'cannot delete documents of another person');
 select pg_temp.denied(format('insert into alerts (user_id, name, filter) values (%L, ''x'', ''{}'')', '00000000-0000-0000-0000-00000000000a'));
 with d as (delete from alerts returning 1) select pg_temp.eq((select count(*) from d), 0, 'cannot delete others'' alerts');
 select pg_temp.eq((select count(*) from generate_series(1, 305) where claim_map_load()), 300, 'daily map limit');
