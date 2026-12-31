@@ -238,7 +238,7 @@ export const covivio = {
     const words = text(html.match(/<h1[\s\S]*?<\/h1>/)?.[0] ?? '') + ' ' + text(part('objektbeschreibung')) + ' ' + text(part('ausstattung')) + ' ' + (v.Wohnberechtigungsschein ?? '');
     f.wbs = wbsOf(words); f.wbs_needed = f.wbs.length > 0 || /^(?!nicht)/.test(v.Wohnberechtigungsschein ?? 'nicht') || needsWbs(words); put('min_age', minAge(words));
     f.details = clean({ certificate: certificate(v.Energieausweisart), heating_type: v.Heizungsart, energy_source: v['Wesentliche Energieträger'], object_no: v.Objektnummer });
-    f.tags = []; f.features = featuresIn(text(part('ausstattung')).replace(/Tageslicht/, 'Tageslichtbad').replace(/Wannenbad/, 'Badewanne'));
+    f.tags = /senior/i.test(words) ? ['Seniorenwohnen'] : []; f.features = featuresIn(text(part('ausstattung')).replace(/Tageslicht/, 'Tageslichtbad').replace(/Wannenbad/, 'Badewanne'));
     put('title', heading(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1])); put('description', prose([part('objektbeschreibung'), part('ausstattung')].join('<br><br>')));
     return f;
   },

@@ -103,6 +103,7 @@ test('Adler, Covivio, Charlottenburger and Amtsfeld', () => {
   const c = covivio.detail(read('fixtures/covivio-detail.html'), T);
   assert.deepEqual([c.cold, c.warm, c.deposit, c.floor, c.year, c.energy, c.energy_class, c.wbs_needed, c.free_from, c.features, c.details.certificate, c.description], [885, 1153, 1770, 3, 1913, 59, 'B', false, '2027-01-01', ['balcony', 'bath'], 'verbrauch', 'Ein Musterhaus.\nIm Grünen.\n\nMit Balkon, das Wannenbad ist gefliest.']);
   assert.equal(covivio.detail(read('fixtures/covivio-detail.html').replace('nicht erforderlich', 'erforderlich'), T).wbs_needed, true);
+  assert.deepEqual(covivio.detail(read('fixtures/covivio-detail.html').replace('Muster 2-Zimmer', 'Senioren-Wohnung'), T).tags, ['Seniorenwohnen']);
   const [m] = charlottenburger.list(read('fixtures/charlottenburger-list.html'), 'https://charlotte1907.de/w', T);
   assert.deepEqual([m.ext_id, m.plz, m.street, m.district, m.floor, m.rooms, m.size, m.warm, m.members_only, m.lat, m.lng, m.features, m.year], ['1/80/32/999', '13587', 'Musterstr. 63 a', 8, 0, 2.5, 64.54, 676.22, true, 52.559981, 13.207851, ['bath', 'cellar'], 1927]);
   assert.deepEqual(amtsfeld.list(read('fixtures/amtsfeld-list.html'), 'https://www.wbg-amtsfeld.de/wohnungsangebote/'), [{ ext_id: '9', url: 'https://www.wbg-amtsfeld.de/wohnungsangebote/?objekt=9', plz: '12559', street: 'Muster-Allee-Straße 7', rooms: 2, size: 59.8, cold: 699.66, warm: 931.67, features: [] }]);
