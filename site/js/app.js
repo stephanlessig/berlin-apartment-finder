@@ -115,7 +115,7 @@ function parts(F) {
 const opt = (v, t, s) => `<option value="${esc(v)}"${String(v) === String(s) ? ' selected' : ''}>${esc(t)}</option>`;
 const field = (id, label, attrs = '') => `<label class="f">${label}<input id="${id}" ${attrs}></label>`;
 const check = (k, v, t, on) => `<label class="c"><input type="checkbox" data-f="${k}" data-v="${v}"${on ? ' checked' : ''}>${esc(t)}</label>`;
-const LOGO = '<img src="icon.svg" alt="" width="32" height="32">';
+const LOGO = '<img src="logo.svg" alt="" width="32" height="32">';
 
 function filterPanel() {
   const F = ui.F;
@@ -316,7 +316,7 @@ function login() {
     forgot: [L('Send me a link', 'Link senden'), mail, link('login', L('Back to sign in', 'Zurück zur Anmeldung'))],
     newpass: [L('Save password', 'Passwort speichern'), pw(true), ''],
   }[screen];
-  return `<div id="login"><div class="art">${sky()}</div><form id="lf"><img src="icon.svg" alt="" width="64" height="64"><h1>Berlin Apartment Finder</h1><p>${L('Private site. Accounts are by invitation.', 'Private Seite. Konten nur auf Einladung.')}</p>${note ? `<p id="msg" role="alert" class="${note.bad ? 'err' : ''}">${esc(note.text)}</p>` : ''}${S[1]}<button class="pri">${S[0]}</button>${S[2]}<button type="button" class="txt" data-a="lang" data-v="${L('de', 'en')}" style="justify-self:start">${L('Deutsch', 'English')}</button></form></div>${foot()}`;
+  return `<div id="login"><div class="art">${sky()}</div><form id="lf"><img src="logo.svg" alt="" width="64" height="64"><h1>Berlin Apartment Finder</h1><p>${L('Private site. Accounts are by invitation.', 'Private Seite. Konten nur auf Einladung.')}</p>${note ? `<p id="msg" role="alert" class="${note.bad ? 'err' : ''}">${esc(note.text)}</p>` : ''}${S[1]}<button class="pri">${S[0]}</button>${S[2]}<button type="button" class="txt" data-a="lang" data-v="${L('de', 'en')}" style="justify-self:start">${L('Deutsch', 'English')}</button></form></div>${foot()}`;
 }
 function hero() {
   const n = D.flats.filter(f => !f.gone && hours(f) < 24).length, F = ui.F, q = (t, a, v, ph) => `<label class="f">${t}<input ${a} value="${esc(v)}" placeholder="${ph}"></label>`;
